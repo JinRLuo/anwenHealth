@@ -1,0 +1,115 @@
+const { isDate, today, withinVisit } = require('./dates')
+const { docTypes, unspecified } = require('./store')
+const sources = [
+  { id: 'chat', label: '微信聊天', icon: 'messages-square', action: '从聊天中选择' },
+  { id: 'camera', label: '拍照', icon: 'camera', action: '拍摄一张照片' },
+  { id: 'album', label: '相册', icon: 'image', action: '从相册中选择' }
+]
+
+// 只取临时文件本身，不把会话发送时间或照片时间写为资料日期。
+function selectedFile(source, file) {
+  const path = file && (file.path || file.tempFilePath)
+  if (!path || file.size === 0) throw new Error('文件为空或已失效，请重新选择。')
+  const name = file.name || ''
+  const kind = file.type || file.fileType
+  const pdf = source === 'chat' && /\.pdf$/i.test(name) && kind !== 'image'
+  // Some clients omit fileType from chooseMedia, whose mediaType we constrain.
+  const image = source !== 'chat' || kind === 'image' || /\.(jpe?g|png)$/i.test(name)
+  if (kind === 'video' || (!pdf && !image)) {
+    throw new Error('暂时只支持 PDF、JPG 和 PNG，请换一份资料。')
+  }
+  const bytes = Number(file.size) || 0
+  return {
+    path, name, pdf,
+    title: name || '照片',
+    sizeText: !bytes ? '' : bytes >= 1048576
+      ? (bytes / 1048576).toFixed(1) + ' MB'
+      : Math.ceil(bytes / 1024) + ' KB'
+  }
+}
+
+function choose(source) {
+  return new Promise((resolve, reject) => {
+    const isChat = source === 'chat'
+    const options = isChat
+      ? { type: 'all' }
+      : { sourceType: [source], mediaType: ['image'], sizeType: ['original'] }
+    const picker = isChat ? 'chooseMessageFile' : 'chooseMedia'
+    if (!wx[picker]) return reject(new Error('当前微信不支持该方式，请更新微信或换一种方式。'))
+    wx[picker]({
+      ...options,
+      count: 1,
+      success(result) {
+        try {
+          resolve(selectedFile(source, result.tempFiles && result.tempFiles[0]))
+        } catch (error) {
+          reject(error)
+        }
+      },
+      fail(error) {
+        if (/cancel/i.test(error.errMsg || '')) return resolve(null)
+        reject(new Error('未能选择资料，请检查微信权限和来源文件后重试。'))
+      }
+    })
+  })
+}
+
+function preview(file) {
+  return new Promise((resolve, reject) => {
+    const handlers = {
+      success: resolve,
+      fail: () => reject(new Error('预览失败，请确认文件可读后重新选择。'))
+    }
+    if (file.pdf) {
+      wx.openDocument({ filePath: file.path, fileType: 'pdf', showMenu: false, ...handlers })
+    } else {
+      wx.previewImage({ current: file.path, urls: [file.path], showmenu: false, ...handlers })
+    }
+  })
+}
+
+function visitLabel(visit) {
+  const date = visit.kind === '住院'
+    ? visit.start + (visit.end ? ' 至 ' + visit.end : ' 至今')
+    : [visit.start, visit.time].filter(Boolean).join(' ')
+  return [date, visit.kind, visit.org, visit.dept].join(' · ')
+}
+
+function reviewContext(form, visits) {
+  const selected = visits.find(v => v.id === form.visitId)
+  const org = form.org.trim()
+  const knownOrg = org && org !== unspecified
+  const matches = !selected && knownOrg && form.date
+    ? visits.filter(v => v.org === org && withinVisit(v, form.date)) : []
+  const mismatch = selected && ((knownOrg && selected.org !== org) ||
+    (form.date && !withinVisit(selected, form.date)))
+  return {
+    visitIndex: selected ? visits.indexOf(selected) + 1 : 0,
+    visitText: selected ? visitLabel(selected) : '暂不关联',
+    mismatch: !!mismatch,
+    candidate: matches.length === 1 ? visitLabel(matches[0]) : '',
+    candidateId: matches.length === 1 ? matches[0].id : '',
+    multiple: matches.length > 1
+  }
+}
+
+// 自动填入和手动采用共用同一组校验。只允许表单的五个字段，不能改变就诊归属。
+function suggestions(fields, form, typeChosen) {
+  const names = { title: '资料名称', type: '资料类型', date: '资料日期', org: '医院或机构', dept: '科室或检查名' }
+  const items = []
+  for (const key of Object.keys(names)) {
+    const value = typeof fields[key] === 'string' ? fields[key].trim() : ''
+    if (!value || value.length > 100) continue
+    if (key === 'date' && (!isDate(value) || value > today())) continue
+    if (key === 'type' && !docTypes.includes(value)) continue
+    const same = value === form[key]
+    const available = key === 'type' ? !typeChosen && form.type === '其他'
+      : !form[key] && !(key === 'date' && form.dateUnknown)
+    items.push({ key, name: names[key], value, fillable: !same && available, same })
+  }
+  return items
+}
+
+module.exports = {
+  sources, choose, preview, visitLabel, docTypes, unspecified, reviewContext, suggestions
+}

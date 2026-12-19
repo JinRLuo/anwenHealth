@@ -1,0 +1,107 @@
+<view wx:if="{{failed}}" class="page">
+  <view class="notice">未能读取本机档案，请稍后重试。请勿清除本机数据。</view>
+  <button class="secondary" bindtap="reload">重新读取</button>
+</view>
+<view wx:else class="page archive">
+  <view class="between">
+    <view class="row modes">
+      <button class="mode {{mode === 'timeline' ? 'active' : ''}}" data-mode="timeline" bindtap="switchMode">就诊时间线</button>
+      <button class="mode {{mode === 'docs' ? 'active' : ''}}" data-mode="docs" bindtap="switchMode">全部资料</button>
+    </view>
+    <button wx:if="{{mode === 'timeline'}}" class="link action" bindtap="createVisit">＋ 记就诊</button>
+    <button wx:else class="link action" bindtap="queue">待整理 {{pending}}</button>
+  </view>
+  <view class="row search">
+    <image class="icon" src="/assets/search.svg" aria-hidden="true"/>
+    <input class="fill" placeholder="{{mode === 'timeline' ? '搜医院、科室、病历或报告' : '搜医院、资料名或日期'}}"
+      placeholder-class="subtle" confirm-type="search" value="{{query}}" focus="{{focusSearch}}"
+      bindinput="search" bindblur="blur" maxlength="80" />
+    <button wx:if="{{query}}" class="clear" aria-label="清空搜索" bindtap="clearQuery">
+      <image class="icon" src="/assets/x.svg"/>
+    </button>
+  </view>
+
+  <block wx:if="{{mode === 'timeline'}}">
+    <view class="between filters">
+      <button class="row filter {{period ? 'link' : ''}}" bindtap="toggleCalendar">
+        <image class="symbol" src="/assets/calendar.svg" aria-hidden="true"/>
+        {{period ? '已选日期' : '全部日期'}}
+        <image class="symbol {{calendarOpen ? 'up' : ''}}" src="/assets/chevron-down.svg" aria-hidden="true"/>
+      </button>
+      <picker mode="selector" range="{{kinds}}" value="{{kindIndex}}" bindchange="chooseKind">
+        <view class="row filter {{kindIndex ? 'link' : ''}}">
+          {{kinds[kindIndex]}}
+          <image class="symbol" src="/assets/chevron-down.svg" aria-hidden="true"/>
+        </view>
+      </picker>
+      <button class="link filter" bindtap="sort">{{asc ? '↑ 最早在前' : '↓ 最近在前'}}</button>
+    </view>
+    <view class="card calendar" wx:if="{{calendarOpen}}">
+      <view class="between">
+        <picker mode="date" fields="month" start="1900-01-01" end="{{today}}" value="{{pickerDate}}"
+          data-month="{{true}}" bindchange="choosePeriod">
+          <view class="secondary">按月查看</view>
+        </picker>
+        <picker mode="date" fields="day" start="1900-01-01" end="{{today}}" value="{{pickerDate}}" bindchange="choosePeriod">
+          <view class="secondary">查某一天</view>
+        </picker>
+      </view>
+      <view class="subtle">可查到所选时间内的门诊和住院，包括跨月住院。</view>
+      <button wx:if="{{period}}" class="link filter" bindtap="clearPeriod">恢复全部日期</button>
+    </view>
+  </block>
+  <view wx:else class="categories">
+    <button wx:for="{{types}}" wx:key="*this" class="category {{item === type ? 'selected' : ''}}"
+      bindtap="chooseType" data-type="{{item}}">{{item}}</button>
+  </view>
+
+  <view wx:if="{{filtered}}" class="between caption">
+    <view class="muted">{{periodText ? periodText + ' · ' : ''}}{{total}}{{mode === 'timeline' ? ' 次就诊' : ' 份资料'}}</view>
+    <button class="link filter" bindtap="reset">清除筛选</button>
+  </view>
+  <view wx:if="{{includesStay}}" class="stay-hint">包含所选时间正在住院的记录，按入院日排列。</view>
+
+  <block wx:if="{{rows.length}}">
+    <visit-list wx:if="{{mode === 'timeline'}}" visits="{{rows}}"/>
+    <view wx:else class="card line-list">
+      <button wx:for="{{rows}}" wx:key="id" class="line" data-id="{{item.id}}" bindtap="openDocument">
+        <text class="tag doc-type t-{{item.color}}">{{item.type}}</text>
+        <view class="fill">
+          <view class="line-title">{{item.title}}</view>
+          <view class="muted">{{item.subtitle}}</view>
+        </view>
+        <image class="arrow" src="/assets/chevron-right.svg" aria-hidden="true"/>
+      </button>
+    </view>
+    <button wx:if="{{rows.length < total}}" class="link more" bindtap="loadMore">加载更多（{{rows.length}} / {{total}}）</button>
+  </block>
+  <view wx:elif="{{filtered}}" class="card empty">
+    <image class="icon" src="/assets/search.svg" aria-hidden="true"/>
+    <view class="line-title">{{mode === 'timeline' ? '没有符合条件的就诊' : '没有符合条件的资料'}}</view>
+    <view class="muted">{{mode === 'timeline' ? '换个关键词或日期，也可以查看尚未关联的资料。' : '仅显示已归档的资料。刚保存的原件可在待整理中查找。'}}</view>
+    <button wx:if="{{mode === 'timeline'}}" class="secondary" data-mode="docs" bindtap="switchMode">{{query ? '在全部资料中搜索' : '查看全部资料'}}</button>
+    <button wx:else class="secondary" bindtap="reset">查看全部资料</button>
+  </view>
+  <view wx:else class="card empty">
+    <image class="icon" src="/assets/folder-open.svg" aria-hidden="true"/>
+    <block wx:if="{{mode === 'timeline'}}">
+      <view class="line-title">还没有就诊记录</view>
+      <view class="muted">先记下门诊或住院的时间、医院和科室，之后随时可以补充资料。</view>
+      <button class="secondary" bindtap="createVisit">记录第一次就诊</button>
+    </block>
+    <block wx:else>
+      <view class="line-title">还没有已归档的资料</view>
+      <view class="muted">{{pending ? '已有 ' + pending + ' 份原件待核对，归档后可在这里查看。' : '可以从微信聊天、相册或相机添加原件。'}}</view>
+      <button wx:if="{{pending}}" class="secondary" bindtap="queue">查看待整理</button>
+      <button wx:else class="secondary" bindtap="home">去首页添加资料</button>
+    </block>
+  </view>
+  <view wx:if="{{mode === 'timeline'}}" class="between quick-links">
+    <button class="row link" bindtap="queue">
+      <image class="symbol" src="/assets/inbox.svg" aria-hidden="true"/>待整理 {{pending}}
+    </button>
+    <button class="row link" bindtap="unlinked">
+      未关联就诊 {{unlinked}}<image class="symbol" src="/assets/chevron-right.svg" aria-hidden="true"/>
+    </button>
+  </view>
+</view>

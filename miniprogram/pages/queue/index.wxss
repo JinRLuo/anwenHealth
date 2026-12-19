@@ -1,0 +1,4 @@
+.intro { margin: 8rpx 0 32rpx; }
+.record { word-break: break-all; padding: 12rpx 0; }
+.record + .record { border-top: 1rpx solid #e3ecea; }
+.action { padding: 22rpx 10rpx; font-size: 26rpx; }

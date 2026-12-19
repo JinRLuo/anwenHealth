@@ -1,0 +1,48 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/archive/index",
+    "pages/me/index",
+    "pages/visit/index",
+    "pages/visit-edit/index",
+    "pages/import/index",
+    "pages/review/index",
+    "pages/document/index",
+    "pages/queue/index",
+    "pages/bind/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "健康档案管家",
+    "navigationBarBackgroundColor": "#f3f7f6",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f3f7f6"
+  },
+  "tabBar": {
+    "color": "#617874",
+    "selectedColor": "#007769",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "首页",
+        "iconPath": "assets/home.png",
+        "selectedIconPath": "assets/home-active.png"
+      },
+      {
+        "pagePath": "pages/archive/index",
+        "text": "档案",
+        "iconPath": "assets/archive.png",
+        "selectedIconPath": "assets/archive-active.png"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我的",
+        "iconPath": "assets/me.png",
+        "selectedIconPath": "assets/me-active.png"
+      }
+    ]
+  },
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

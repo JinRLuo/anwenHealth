@@ -1,0 +1,116 @@
+<canvas wx:if="{{imagePath}}" type="webgl" id="ocrGL" style="position: fixed; left: -60px; top: 0; width: 2px; height: 2px; pointer-events: none;" />
+<view class="page with-footer">
+  <block wx:if="{{ready}}">
+    <view class="card">
+      <button class="row original" bindtap="preview">
+        <image class="icon" src="{{imagePath ? '/assets/file-image.svg' : '/assets/file-text.svg'}}" />
+        <view class="fill">
+          <view class="line-title">{{name}}</view>
+          <view class="muted">{{editing ? '已归档' : '原件已保存'}} · {{imagePath ? '图片' : 'PDF'}}</view>
+        </view>
+        <text class="link">查看原件</text>
+        <image class="arrow" src="/assets/chevron-right.svg"/>
+      </button>
+      <block wx:if="{{imagePath}}">
+        <image class="photo" src="{{imagePath}}" bindtap="preview" mode="aspectFit" />
+        <view wx:if="{{recognizing}}" class="between ocr-progress">
+          <text>正在{{ocrStage}}…</text>
+          <button class="link small-btn" bindtap="cancelRecognition">取消识别</button>
+        </view>
+        <button wx:else class="secondary" bindtap="recognize">
+          {{ocrError ? '重试识别' : (recognizedText ? '重新识别' : (editing ? '识别图片文字' : '识别并填入资料'))}}
+        </button>
+        <view wx:if="{{ocrError}}" class="error-text">{{ocrError}}</view>
+        <view wx:if="{{recognizedText && !recognizing}}" class="results">
+          <view wx:if="{{!suggestions.length}}" class="muted">已识别文字，未找到明确的资料字段。请对照原件填写。</view>
+          <view wx:elif="{{!autoCount}}" class="muted">已保留现有填写内容，可展开识别结果对照。</view>
+          <button class="link toggle" bindtap="toggleText">{{showText ? '收起识别结果' : '查看识别结果与全文'}}</button>
+          <view wx:if="{{showText}}">
+            <view class="line" wx:for="{{suggestions}}" wx:key="key">
+              <view class="fill">
+                <view class="muted">{{item.name}}</view>
+                <view>{{item.value}}</view>
+              </view>
+              <button wx:if="{{item.fillable}}" class="link small-btn" bindtap="useField" data-index="{{index}}">填入</button>
+              <text wx:else class="muted">{{item.same ? '已填写' : '仅供对照'}}</text>
+            </view>
+            <text class="ocr-text" user-select>{{recognizedText}}</text>
+          </view>
+        </view>
+      </block>
+      <view wx:else class="muted explain">请打开 PDF 对照填写，当前仅支持图片文字识别。</view>
+    </view>
+
+    <view class="card">
+      <view class="line-title">{{editing ? '修改资料' : '核对资料'}}</view>
+      <view wx:if="{{autoCount}}" class="between autofill-note">
+        <text class="fill">已自动填入 {{autoCount}} 项，请对照原件核对</text>
+        <button class="link small-btn" bindtap="clearAutoFields">清除自动填入</button>
+      </view>
+      <view class="form-label">资料名称<text wx:if="{{autoFields.title}}" class="tag">自动填入</text></view>
+      <view class="control row">
+        <input value="{{form.title}}" maxlength="100" aria-label="资料名称" placeholder="填写资料名称，如出院小结" data-key="title" bindinput="input" />
+      </view>
+      <view class="form-label">资料类型<text wx:if="{{autoFields.type}}" class="tag">自动填入</text></view>
+      <picker mode="selector" range="{{types}}" value="{{typeIndex}}" bindchange="selectType">
+        <view class="control between">{{form.type}}<image class="arrow" src="/assets/chevron-down.svg" /></view>
+      </picker>
+
+      <view class="between label-line">
+        <view>资料日期<text wx:if="{{autoFields.date}}" class="tag">自动填入</text></view>
+        <button class="link" data-key="date" bindtap="toggleUnknown">{{form.dateUnknown ? '改填日期' : unspecified}}</button>
+      </view>
+      <picker mode="date" value="{{form.date || today}}" start="1900-01-01" end="{{today}}" bindchange="selectDate">
+        <view class="control between">
+          <text>{{form.date || (form.dateUnknown ? unspecified : '选择原件上的日期')}}</text>
+          <image class="arrow" src="/assets/calendar.svg" />
+        </view>
+      </picker>
+
+      <view class="between label-line">
+        <view>医院或机构<text wx:if="{{autoFields.org}}" class="tag">自动填入</text></view>
+        <button class="link" data-key="org" bindtap="toggleUnknown">{{form.org === unspecified ? '手动填写' : unspecified}}</button>
+      </view>
+      <view class="control row">
+        <input value="{{form.org}}" maxlength="100" aria-label="医院或机构" placeholder="填写出具机构" data-key="org" bindinput="input" />
+      </view>
+      <view class="between label-line">
+        <view>科室或检查名<text wx:if="{{autoFields.dept}}" class="tag">自动填入</text></view>
+        <button class="link" data-key="dept" bindtap="toggleUnknown">{{form.dept === unspecified ? '手动填写' : unspecified}}</button>
+      </view>
+      <view class="control row">
+        <input value="{{form.dept}}" maxlength="100" aria-label="科室或检查名" placeholder="例如 消化内科" data-key="dept" bindinput="input" />
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="between">
+        <text class="line-title">关联就诊（可选）</text>
+        <button class="link small-btn" bindtap="newVisit">＋ 新建就诊</button>
+      </view>
+      <picker mode="selector" range="{{visitOptions}}" value="{{visitIndex}}" bindchange="selectVisit">
+        <view class="control row visit">
+          <view class="fill">{{visitText}}</view>
+          <image class="arrow" src="/assets/chevron-down.svg" />
+        </view>
+      </picker>
+      <view wx:if="{{mismatch}}" class="notice">资料日期或医院与这次就诊不同。若是出院后补发的报告，可核对后继续关联。</view>
+      <button wx:elif="{{candidate}}" class="link suggestion" bindtap="useCandidate">关联到匹配的就诊<view>{{candidate}}</view></button>
+      <view wx:elif="{{multiple}}" class="muted explain">当天有多次就诊，请手动选择。</view>
+      <button wx:if="{{visitIndex && (!form.org || !form.dept)}}" class="link suggestion" bindtap="useVisitFields">
+        用此次就诊信息补充{{form.org ? '科室' : (form.dept ? '医院' : '医院和科室')}}
+      </button>
+      <checkbox-group bindchange="confirm">
+        <label class="row agreement">
+          <checkbox value="confirmed" checked="{{confirmed}}" color="#007769" />
+          <text class="fill">我已对照原件核对资料和就诊归属</text>
+        </label>
+      </checkbox-group>
+    </view>
+    <view class="footer">
+      <button class="secondary" bindtap="later">{{editing ? '取消' : '存为草稿'}}</button>
+      <button class="primary" bindtap="finish">{{editing ? '保存修改' : '确认归档'}}</button>
+    </view>
+  </block>
+  <view class="error-text" wx:if="{{error}}">{{error}}</view>
+</view>

@@ -1,0 +1,2 @@
+.target { color: #007769; margin: 14rpx 0 32rpx; word-break: break-all; }
+.danger { font-size: 24rpx; margin-top: 6rpx; }

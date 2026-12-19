@@ -1,0 +1,43 @@
+<view class="page with-footer">
+  <view wx:if="{{!visit}}" class="notice">无法读取这次就诊，请返回档案重试。</view>
+  <block wx:else>
+    <view class="visit {{visit.kind === '住院' ? 'stay' : ''}}">
+      <view class="between">
+        <view class="row fill"><text class="kind">{{visit.kind}}</text><text class="fill">{{visit.dept}}</text></view>
+        <button class="row edit" bindtap="edit"><image src="/assets/pencil.svg" class="icon"/>编辑</button>
+      </view>
+      <view class="hospital">{{visit.org}}</view>
+      <view class="row date">
+        <image class="icon" src="/assets/calendar-days.svg"/>
+        <text wx:if="{{visit.kind === '住院'}}">{{visit.start}} 入院 → {{visit.end ? visit.end + ' 出院' : '住院中'}}</text>
+        <text wx:else>{{visit.start}} {{visit.time}}</text>
+      </view>
+    </view>
+    <view class="between section-head"><view class="heading">本次资料 <text class="muted">{{total}} 份</text></view><text class="muted" wx:if="{{total}}">按资料日期</text></view>
+    <button class="pending between" wx:if="{{pending}}" bindtap="queue">
+      <text>{{pending}} 份新资料待核对</text><text class="link">去整理 ›</text>
+    </button>
+    <view class="filters row" wx:if="{{total}}">
+      <button wx:for="{{filters}}" wx:key="*this" data-type="{{item}}" bindtap="choose" class="{{type === item ? 'selected' : ''}}">{{item}}</button>
+    </view>
+    <view wx:if="{{total}}" class="card line-list">
+      <button class="line" wx:for="{{rows}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+        <text class="tag t-{{item.color}}">{{item.type}}</text>
+        <view class="fill">
+          <view class="line-title">{{item.title}}</view>
+          <view class="muted">{{item.subtitle}}<text wx:if="{{item.note}}" class="flag"> · {{item.note}}</text></view>
+        </view>
+        <image src="/assets/chevron-right.svg" class="arrow"/>
+      </button>
+    </view>
+    <view class="card empty" wx:else>
+      <image class="icon" src="/assets/files.svg"/>
+      <view class="line-title">还没有归档的资料</view>
+      <view class="muted">可从微信聊天、相册或拍照补充，也可以关联已保存的资料。</view>
+    </view>
+    <view class="footer">
+      <button class="secondary" bindtap="bind">关联已有资料</button>
+      <button class="primary" bindtap="attach">＋ 补充资料</button>
+    </view>
+  </block>
+</view>

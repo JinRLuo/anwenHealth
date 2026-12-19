@@ -1,0 +1,45 @@
+<view class="page with-footer">
+  <view class="notice" wx:if="{{missing}}">无法打开就诊，请返回档案重试。</view>
+  <block wx:else>
+    <view class="card">
+      <view class="switch row">
+        <button wx:for="{{kinds}}" wx:key="*this" data-value="{{item}}" bindtap="kind" class="{{visit.kind === item ? 'current' : ''}}">{{item}}</button>
+      </view>
+      <view class="form-label">医院</view>
+      <view class="row control"><input data-field="org" placeholder="请输入医院或机构名称" value="{{visit.org}}" bindinput="update" maxlength="60"/></view>
+      <view class="form-label">科室</view>
+      <view class="row control"><input data-field="dept" value="{{visit.dept}}" placeholder="例如，消化内科" bindinput="update" maxlength="40"/></view>
+      <view class="form-label">{{visit.kind === '门诊' ? '就诊日期' : '入院日期'}}</view>
+      <picker mode="date" start="1900-01-01" end="{{today}}" value="{{visit.start || today}}" data-field="start" bindchange="update">
+        <view class="control between"><text class="{{visit.start ? '' : 'muted'}}">{{visit.start || '请选择日期'}}</text><image class="icon" src="/assets/calendar.svg"/></view>
+      </picker>
+      <block wx:if="{{visit.kind === '门诊'}}">
+        <view class="form-label">就诊时间（可选）</view>
+        <view class="control row">
+          <picker mode="time" value="{{visit.time || '09:00'}}" data-field="time" bindchange="update">
+            <view class="choose-time">{{visit.time || '选择时间'}}</view>
+          </picker>
+          <button wx:if="{{visit.time}}" class="link" data-field="time" bindtap="clear">清除</button>
+        </view>
+        <view class="muted hint">同一天多次看诊可以分别记录，用时间区分。</view>
+      </block>
+      <block wx:else>
+        <view class="form-label">出院日期（可选）</view>
+        <view class="control row">
+          <picker mode="date" start="{{visit.start || '1900-01-01'}}" end="{{today}}" value="{{visit.end || today}}" data-field="end" bindchange="update">
+            <view class="choose-time">{{visit.end || '住院中，暂不填写'}}</view>
+          </picker>
+          <button wx:if="{{visit.end}}" class="link" data-field="end" bindtap="clear">清除</button>
+        </view>
+        <view class="muted hint">出院后可补填日期，也可以继续添加报告。</view>
+      </block>
+      <view wx:if="{{error}}" class="error-text">{{error}}</view>
+    </view>
+    <view class="muted">就诊记录仅保存在本机，之后可随时补充资料。</view>
+    <button class="danger remove" bindtap="remove" wx:if="{{visit.id}}">删除空就诊</button>
+    <view class="footer">
+      <button class="secondary" bindtap="cancel">取消</button>
+      <button class="primary" bindtap="save">保存就诊</button>
+    </view>
+  </block>
+</view>

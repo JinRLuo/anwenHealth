@@ -1,0 +1,23 @@
+<view class="page with-footer">
+  <view wx:if="{{failed}}" class="notice">无法读取本机档案，请返回重试。</view>
+  <block wx:else>
+    <view class="heading">关联到这次就诊</view>
+    <view class="target">{{visitsLabel}}</view>
+    <view class="card line-list" wx:if="{{rows.length}}">
+      <button wx:for="{{rows}}" wx:key="id" data-index="{{index}}" bindtap="toggle" class="line">
+        <view class="fill">
+          <view class="line-title">{{item.title}}</view>
+          <view class="muted">{{item.date}} · {{item.org}}</view>
+          <view wx:if="{{item.selected && item.mismatch}}" class="danger">请核对医院和日期</view>
+        </view>
+        <image class="arrow" src="/assets/{{item.selected ? 'circle-check' : 'circle'}}.svg" aria-label="{{item.selected ? '已选' : '未选'}}"/>
+      </button>
+    </view>
+    <view wx:else class="card empty">没有未关联的已归档资料</view>
+    <view class="muted">这里只列出未关联的资料。要调整已有关联，请打开对应原件的「资料详情」，选择「修改资料」。</view>
+    <view class="footer">
+      <button class="secondary" bindtap="back">返回</button>
+      <button class="primary" disabled="{{!count}}" bindtap="save">确认关联 {{count}} 份</button>
+    </view>
+  </block>
+</view>

@@ -1,0 +1,123 @@
+const { today } = require('./dates')
+const colors = { '病历': 'purple', '检验': 'blue', '票据': 'blue', '处方': 'amber' }
+
+// Both accepted precisions are zero-padded and therefore sort chronologically.
+function overlaps(visit, period, currentDay) {
+  if (!period) return true
+  const end = visit.kind === '住院' ? (visit.end || currentDay) : visit.start
+  return visit.start.slice(0, period.length) <= period && end.slice(0, period.length) >= period
+}
+
+function periodLabel(period) {
+  if (!period) return ''
+  const [year, month, day] = period.split('-')
+  return year + '年' + Number(month) + '月' + (day ? Number(day) + '日' : '')
+}
+
+function searchTerms(query) {
+  if (!query || !query.trim()) return []
+  return query.toLowerCase().trim().split(/\s+/).map(term =>
+    term.replace(/^(\d{4})[-.\/年](\d{1,2})(?:[-.\/月](\d{1,2}))?[月日]?$/,
+      (_, y, m, d) => y + '-' + m.padStart(2, '0') + (d ? '-' + d.padStart(2, '0') : ''))
+  )
+}
+
+function compare(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function docText(doc) {
+  return [doc.title, doc.type, doc.org, doc.dept, doc.name].join(' ')
+}
+
+function visitLabel(visit) {
+  if (visit.kind !== '住院') return ''
+  if (!visit.end) return '住院中'
+  const label = periodLabel(visit.end)
+  return (visit.start.slice(0, 4) === visit.end.slice(0, 4) ? label.slice(5) : label) + '出院'
+}
+
+function buildTimeline(visits, docs, options = {}) {
+  const { period, query, kind, asc } = options
+  const currentDay = options.today || today()
+  const dates = []
+  const keywords = []
+  searchTerms(query).forEach(term => {
+    if (/^\d{4}-\d{2}(-\d{2})?$/.test(term)) dates.push(term)
+    else keywords.push(term)
+  })
+
+  const byVisit = new Map()
+  docs.forEach(doc => {
+    if (doc.status !== 'ok' || !doc.visitId) return
+    if (!byVisit.has(doc.visitId)) byVisit.set(doc.visitId, [])
+    byVisit.get(doc.visitId).push(doc)
+  })
+
+  const rows = visits.filter(visit => {
+    if (kind && kind !== visit.kind) return false
+    if (!overlaps(visit, period, currentDay)) return false
+    if (!dates.every(date => overlaps(visit, date, currentDay))) return false
+    if (!keywords.length) return true
+    const reports = (byVisit.get(visit.id) || []).map(docText)
+    const text = [visit.org, visit.dept, visit.kind, visit.start, visit.time, visit.end, visitLabel(visit)]
+      .concat(reports).join(' ').toLowerCase()
+    return keywords.every(word => text.includes(word))
+  })
+
+  rows.sort((a, b) => {
+    const order = compare(a.start, b.start) || compare(a.time || '', b.time || '')
+    return (asc ? order : -order) || compare(a.id, b.id)
+  })
+
+  const months = new Map()
+  rows.forEach(({ start }) => {
+    const month = start.slice(0, 7)
+    months.set(month, (months.get(month) || 0) + 1)
+  })
+
+  return rows.map((visit, index) => {
+    const { id, start, kind, org, dept, time } = visit
+    const [y, m, d] = start.split('-')
+    const dayIndex = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()
+    const month = start.slice(0, 7)
+    const first = !index || !rows[index - 1].start.startsWith(month)
+    const docs = byVisit.get(id) || []
+    const types = Array.from(new Set(docs.map(doc => doc.type)))
+    const brief = types.slice(0, 3).join('、') + (types.length > 3 ? '等' : '')
+    return {
+      id, start, org, dept, kind,
+      monthLabel: first ? periodLabel(month) : '',
+      monthCount: months.get(month),
+      monthEnd: index === rows.length - 1 || !rows[index + 1].start.startsWith(month),
+      day: d, shortDate: m + '/' + d, weekday: '周' + '日一二三四五六'[dayIndex],
+      moment: kind === '住院' ? '入院' : (time || ''),
+      stayLabel: visitLabel(visit),
+      summary: docs.length ? brief + ' · ' + docs.length + ' 份' : '尚未添加资料'
+    }
+  })
+}
+
+function buildDocuments(visits, docs, options = {}) {
+  const { query, type } = options
+  const keywords = searchTerms(query)
+  const byId = new Map(visits.map(visit => [visit.id, visit]))
+  return docs.filter(doc => {
+    if (doc.status !== 'ok') return false
+    if (type === '未关联' && doc.visitId) return false
+    if (type && type !== '全部' && type !== '未关联' && doc.type !== type) return false
+    if (!keywords.length) return true
+    const visit = byId.get(doc.visitId) || {}
+    const text = [docText(doc), doc.date, visit.org, visit.dept, visit.kind].join(' ').toLowerCase()
+    return keywords.every(word => text.includes(word))
+  }).sort((a, b) => compare(b.date || '', a.date || '') || compare(a.id, b.id))
+    .map(doc => ({
+      id: doc.id,
+      title: doc.title || doc.name,
+      type: doc.type,
+      color: colors[doc.type] || 'green',
+      subtitle: (doc.org ? doc.org + ' · ' : '') + (doc.date ? doc.date.replace(/-/g, '.') : '日期未注明')
+    }))
+}
+
+module.exports = { buildTimeline, buildDocuments, periodLabel }

@@ -1,0 +1,38 @@
+<view class="visits {{compact ? 'compact' : ''}}">
+  <block wx:for="{{visits}}" wx:key="id">
+    <view wx:if="{{!compact && item.monthLabel}}" class="month">
+      <text class="month-title">{{item.monthLabel}}</text>
+      <view class="rule"></view>
+      <text>{{item.monthCount}} 次就诊</text>
+    </view>
+    <button class="entry {{item.kind === '住院' ? 'inpatient' : ''}}"
+      data-id="{{item.id}}" bindtap="openVisit" hover-class="pressed"
+      aria-label="{{item.start}} {{item.moment}} {{item.org}} {{item.kind}} {{item.dept}} {{item.stayLabel}} {{item.summary}}">
+      <view class="when">
+        <text class="day">{{compact ? item.shortDate : item.day}}</text>
+        <text class="time">{{item.weekday}}</text>
+        <text wx:if="{{item.moment}}" class="time">{{item.moment}}</text>
+      </view>
+      <view class="rail" aria-hidden="true">
+        <view wx:if="{{compact ? index !== 0 : !item.monthLabel}}" class="stroke upper"></view>
+        <view wx:if="{{compact ? index + 1 < visits.length : !item.monthEnd}}" class="stroke lower"></view>
+        <view class="dot"></view>
+      </view>
+      <view class="details">
+        <view class="institution">
+          <text class="org">{{item.org}}</text>
+          <image class="chevron" src="/assets/chevron-right.svg" aria-hidden="true"></image>
+        </view>
+        <view class="description">
+          <text class="kind">{{item.kind}}</text>
+          <text class="department">{{item.dept}}</text>
+          <text wx:if="{{item.stayLabel}}" class="stay">{{item.stayLabel}}</text>
+        </view>
+        <view class="summary">
+          <image class="files" src="/assets/files.svg" aria-hidden="true"></image>
+          <text>{{item.summary}}</text>
+        </view>
+      </view>
+    </button>
+  </block>
+</view>

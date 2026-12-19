@@ -1,0 +1,17 @@
+.visit { background: linear-gradient(120deg,#07574e,#148979); color: #fff; padding: 18rpx 32rpx 34rpx; border-radius: 34rpx; }
+.stay { background: linear-gradient(120deg,#224b74,#3578a0); }
+.kind { background: rgba(255,255,255,.17); border-radius: 14rpx; padding: 4rpx 14rpx; margin-right: 14rpx; }
+.edit { min-height: 80rpx; font-size: 26rpx; margin-left: 22rpx; }
+.visit .icon { width: 30rpx; height: 30rpx; margin-right: 10rpx; }
+.hospital { font-size: 40rpx; font-weight: 600; word-break: break-all; margin: 12rpx 0 16rpx; }
+.date { font-size: 25rpx; color: #eefffd; }
+.section-head { margin: 14rpx 0; }
+.filters { flex-wrap: wrap; margin-bottom: 10rpx; }
+.filters button { color: #627976; background: #fff; border-radius: 22rpx; padding: 18rpx 20rpx; margin: 0 10rpx 14rpx 0; font-size: 26rpx; }
+.filters .selected { color: #fff; background: #007769; }
+.tag { margin-right: 18rpx; }
+.t-purple { color: #7355ad; background: #f1eef8; }
+.t-blue { color: #3266a2; background: #ebf2fa; }
+.t-amber, .pending { color: #886017; background: #fff3df; }
+.flag { color: #995912; }
+.pending { width: 100%; padding: 20rpx; font-size: 26rpx; border-radius: 22rpx; margin-bottom: 18rpx; }

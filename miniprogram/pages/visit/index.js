@@ -1,0 +1,48 @@
+const store = require('../../services/store')
+const { showDetail } = require('../../services/navigation')
+
+function describeDate(visit, doc) {
+  if (!doc.date) return '日期未注明'
+  if (doc.date < visit.start) return '就诊前资料'
+  if (visit.kind === '门诊' && doc.date > visit.start) return '就诊后出具'
+  if (visit.end && doc.date > visit.end) return '出院后出具'
+  return ''
+}
+
+Page({
+  data: { visit: null, filters: [], type: '全部', total: 0, rows: [], pending: 0 },
+
+  onLoad({ id }) { this.id = id },
+
+  onShow() {
+    try {
+      const visit = store.getVisit(this.id)
+      if (!visit) throw new Error('未找到就诊')
+      wx.setNavigationBarTitle({ title: visit.kind + '详情' })
+      const linked = store.listDocs().filter(doc => doc.visitId === visit.id)
+      this.docs = linked.filter(doc => doc.status === 'ok').sort((a, b) =>
+        (a.date || '9999').localeCompare(b.date || '9999') || a.createdAt - b.createdAt)
+        .map(doc => ({
+          id: doc.id, title: doc.title, type: doc.type,
+          color: ({ '病历': 'purple', '检验': 'blue', '票据': 'blue', '处方': 'amber' })[doc.type] || 'green',
+          subtitle: [doc.date, doc.ext.toUpperCase()].filter(Boolean).join(' · '),
+          note: describeDate(visit, doc)
+        }))
+      const filters = ['全部', ...new Set(this.docs.map(item => item.type))]
+      this.setData({
+        visit, filters, total: this.docs.length, pending: linked.length - this.docs.length
+      })
+      this.filter(filters.includes(this.data.type) ? this.data.type : '全部')
+    } catch (_) { this.setData({ visit: null }) }
+  },
+
+  filter(type) {
+    this.setData({ type, rows: this.docs.filter(item => type === '全部' || item.type === type) })
+  },
+  choose(e) { this.filter(e.currentTarget.dataset.type) },
+  open(e) { showDetail('document', e.currentTarget.dataset.id) },
+  edit() { wx.navigateTo({ url: '/pages/visit-edit/index?id=' + this.id }) },
+  attach() { wx.navigateTo({ url: '/pages/import/index?visitId=' + this.id }) },
+  bind() { wx.navigateTo({ url: '/pages/bind/index?visitId=' + this.id }) },
+  queue() { wx.navigateTo({ url: '/pages/queue/index?visitId=' + this.id }) }
+})

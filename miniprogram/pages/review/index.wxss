@@ -1,0 +1,18 @@
+.original { min-height: 88rpx; width: 100%; text-align: left; }
+.original .icon { margin-right: 16rpx; }
+.original .fill, .line .fill { margin-right: 18rpx; }
+.photo { width: 100%; height: 338rpx; margin: 26rpx 0; border-radius: 20rpx; background: #f3f7f6; display: block; }
+.ocr-progress { min-height: 92rpx; padding: 0 24rpx; border-radius: 24rpx; background: #e3f3ef; }
+.autofill-note { margin-top: 16rpx; padding: 8rpx 20rpx; border-radius: 20rpx; background: #f3f7f6; font-size: 26rpx; }
+.form-label .tag, .label-line .tag { margin-left: 14rpx; }
+.results, .explain, .notice { margin-top: 20rpx; }
+.results .line { padding: 10rpx 0; }
+.results .toggle { width: 100%; min-height: 88rpx; }
+.ocr-text { display: block; font-size: 26rpx; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+.label-line { margin-top: 8rpx; font-size: 26rpx; font-weight: 500; }
+.label-line button, .small-btn { min-height: 86rpx; padding-left: 18rpx; font-size: 26rpx; }
+.label-line button, .small-btn, .results .toggle { display: flex; align-items: center; justify-content: center; }
+.visit { padding-top: 20rpx; padding-bottom: 20rpx; font-size: 28rpx; }
+.suggestion { width: 100%; text-align: left; margin-top: 12rpx; padding: 16rpx; font-size: 26rpx; background: #e3f3ef; border-radius: 20rpx; word-break: break-all; }
+.agreement { min-height: 100rpx; padding-top: 22rpx; }
+.agreement checkbox { margin-right: 12rpx; }

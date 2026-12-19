@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "健康档案管家",
+  "usingComponents": {
+    "visit-list": "/components/visit-list/index"
+  }
+}

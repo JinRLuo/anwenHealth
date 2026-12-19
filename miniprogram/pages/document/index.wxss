@@ -1,0 +1,9 @@
+.name { word-break: break-all; }
+.org { margin-top: 8rpx; }
+.notice, .original { margin-top: 24rpx; }
+.original { width: 100%; }
+.pdf { width: 96rpx; height: 96rpx; margin: 20rpx auto; }
+.thumb { width: 100%; height: 396rpx; margin-bottom: 20rpx; }
+.open { margin-top: 26rpx; }
+.right { text-align: right; margin-left: 18rpx; }
+.remove { padding: 24rpx; }

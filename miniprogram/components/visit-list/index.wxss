@@ -1,0 +1,91 @@
+.visits { color: #163531; }
+.month, .institution, .description, .summary {
+  display: flex;
+  align-items: center;
+}
+.month {
+  padding: 12rpx 0 16rpx;
+  color: #607974;
+  font-size: 24rpx;
+}
+.month-title { font-size: 30rpx; font-weight: 600; color: #163531; }
+.rule { flex: 1; height: 1rpx; background: #dce9e6; margin: 0 20rpx; }
+.entry {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  overflow: visible;
+  margin: 0;
+  padding: 0 0 18rpx;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  font-size: 26rpx;
+  line-height: 1.45;
+}
+.entry::after { border: none; }
+.entry:last-child { padding-bottom: 0; }
+.pressed { opacity: .72; }
+.when {
+  width: 86rpx;
+  padding-top: 22rpx;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #607974;
+  font-size: 24rpx;
+  font-variant-numeric: tabular-nums;
+}
+.time { margin-top: 5rpx; }
+.day { font-size: 46rpx; font-weight: 600; line-height: 1.16; color: #163531; }
+.rail { width: 36rpx; flex-shrink: 0; position: relative; }
+.stroke { position: absolute; left: 50%; background: #c1d8d2; width: 2rpx; margin-left: -1rpx; }
+.upper { top: -18rpx; height: 64rpx; }
+.lower { top: 46rpx; bottom: 0; }
+.dot {
+  box-sizing: content-box;
+  position: absolute;
+  top: 36rpx;
+  left: 50%;
+  margin-left: -10rpx;
+  width: 12rpx;
+  height: 12rpx;
+  border: 4rpx solid #f3f7f6;
+  border-radius: 50%;
+  background: #008575;
+  box-shadow: 0 0 0 2rpx #008575;
+}
+.inpatient .dot { background: #2566b6; box-shadow: 0 0 0 2rpx #2566b6; }
+.details {
+  flex: 1;
+  min-width: 0;
+  margin-left: 12rpx;
+  border-radius: 32rpx;
+  background: white;
+  padding: 24rpx 26rpx;
+  word-break: break-all;
+}
+.org { flex: 1; min-width: 0; font-size: 31rpx; font-weight: 600; }
+.chevron { width: 30rpx; height: 30rpx; margin-left: 10rpx; flex-shrink: 0; }
+.description { flex-wrap: wrap; margin-top: 6rpx; }
+.kind, .department, .stay { margin-top: 6rpx; }
+.kind {
+  border-radius: 12rpx;
+  background: #e5f5f1;
+  color: #006f61;
+  padding: 3rpx 13rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  margin-right: 12rpx;
+}
+.inpatient .kind { background: #e9f1fd; color: #215ca9; }
+.department { margin-right: 12rpx; max-width: 100%; }
+.stay, .summary { color: #607974; font-size: 24rpx; }
+.summary { margin-top: 12rpx; }
+.files { width: 28rpx; height: 28rpx; margin-right: 10rpx; flex-shrink: 0; }
+.compact .day { font-size: 29rpx; line-height: 1.5; }
+.compact .details { padding: 20rpx 26rpx; }
+.compact .description { margin-top: 0; }
+.compact .summary { margin-top: 6rpx; }

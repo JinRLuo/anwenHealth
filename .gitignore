@@ -1,0 +1,19 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+build/
+
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+xcuserdata/
+
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# 微信开发者工具的本机配置
+miniprogram/project.private.config.json
+miniprogram/node_modules/
+miniprogram/miniprogram_npm/

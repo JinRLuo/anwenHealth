@@ -1,0 +1,42 @@
+<view class="page with-footer">
+  <view class="notice" wx:if="{{!doc}}">资料已移除或无法读取，请返回档案重试。</view>
+  <block wx:else>
+    <view class="heading name">{{doc.title || doc.name}}</view>
+    <view class="muted org" wx:if="{{doc.status === 'ok'}}">{{doc.org}} · {{doc.date || '日期未注明'}}</view>
+    <view class="notice" wx:else>原件已保存，核对后才能在归档资料中查找。</view>
+    <button class="card original" bindtap="original">
+      <image wx:if="{{imagePath}}" class="thumb" src="{{imagePath}}" mode="aspectFit" binderror="imageError"/>
+      <image wx:else class="pdf" src="/assets/file-text.svg"/>
+      <view class="name">{{doc.name}}</view>
+      <view class="muted">{{doc.source}} · {{size}}</view>
+      <view class="link open">查看原件 ›</view>
+    </button>
+    <view class="card line-list">
+      <view class="between line" wx:if="{{doc.status === 'ok'}}">
+        <text class="subtle">类型与科室</text><text class="fill right">{{doc.type}} · {{doc.dept}}</text>
+      </view>
+      <button class="line" bindtap="visit">
+        <view class="fill">
+          <view class="subtle">{{doc.status === 'ok' ? '关联就诊' : '待确认的就诊'}}</view>
+          <view wx:if="{{visit}}"><view class="link">{{visit.org}}</view><view class="muted">{{visitLabel}}</view></view>
+          <view class="link" wx:else>未关联 · 去关联</view>
+        </view>
+        <image class="arrow" src="/assets/chevron-right.svg"/>
+      </button>
+    </view>
+    <block wx:if="{{others.length}}">
+      <view class="section-head between"><text class="heading">同次就诊</text><text class="muted">另有 {{others.length}} 份</text></view>
+      <view class="card line-list">
+        <button class="line" wx:for="{{others}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+          <view class="fill">{{item.title}}<view class="muted">{{item.type}} · {{item.date || '日期未注明'}}</view></view>
+          <image class="arrow" src="/assets/chevron-right.svg"/>
+        </button>
+      </view>
+    </block>
+    <button class="danger remove" bindtap="remove">移入最近删除</button>
+    <view class="footer">
+      <button class="secondary" bindtap="review">{{doc.status === 'ok' ? '修改资料' : '核对并归档'}}</button>
+      <button class="primary" bindtap="original">查看原件</button>
+    </view>
+  </block>
+</view>
