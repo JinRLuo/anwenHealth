@@ -16,10 +16,11 @@ button {
   font-size: inherit;
   line-height: inherit;
   position: relative;
+  transition: background-color 120ms ease, opacity 120ms ease, transform 120ms ease;
 }
 button::after { border: none; }
 button[disabled] { opacity: .52; }
-.button-hover { opacity: .74; }
+.button-hover { background-color: transparent; color: inherit; opacity: .55; }
 .page { padding: 28rpx 32rpx 60rpx; }
 .card {
   padding: 32rpx;
@@ -27,6 +28,7 @@ button[disabled] { opacity: .52; }
   border-radius: 32rpx;
   margin-bottom: 24rpx;
 }
+button.card.button-hover { background: #eef5f3; color: inherit; opacity: 1; transform: scale(.99); }
 .row, .between { display: flex; align-items: center; }
 .between { justify-content: space-between; }
 .fill { flex: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
@@ -44,7 +46,9 @@ button[disabled] { opacity: .52; }
   font-weight: 600;
 }
 .primary { background: #007769; color: #fff; }
+.primary.button-hover { background: #006156; color: #fff; opacity: 1; transform: scale(.985); }
 .secondary { background: #e3f3ef; color: #007769; }
+.secondary.button-hover { background: #cde7e0; color: #006156; opacity: 1; transform: scale(.985); }
 .footer {
   position: fixed;
   left: 0;
@@ -70,16 +74,26 @@ button[disabled] { opacity: .52; }
 .empty .muted { margin: 12rpx 0 32rpx; }
 .empty .icon { margin: 0 auto 18rpx; width: 70rpx; height: 70rpx; }
 .notice { background: #fff4e0; padding: 24rpx; border-radius: 24rpx; color: #805419; font-size: 26rpx; margin-bottom: 24rpx; }
-.line-list { padding: 0 26rpx; }
+.line-list { padding: 0; overflow: hidden; }
 .line {
+  position: relative;
   display: flex;
   align-items: center;
   min-height: 112rpx;
   text-align: left;
-  padding: 22rpx 0;
+  padding: 22rpx 26rpx;
   width: 100%;
 }
-.line + .line { border-top: 1rpx solid #e7eeed; }
+.line + .line::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 26rpx;
+  right: 26rpx;
+  height: 1rpx;
+  background: #e7eeed;
+}
+.line.button-hover { background: #eef5f3; color: inherit; opacity: 1; }
 .line .icon { margin-right: 18rpx; }
 .line-title { font-size: 30rpx; font-weight: 500; }
 .line .muted { margin-top: 6rpx; }
@@ -103,3 +117,5 @@ button[disabled] { opacity: .52; }
 .control picker { flex: 1; }
 .control button { padding: 20rpx 0 20rpx 18rpx; }
 .error-text { color: #ae382e; margin-top: 18rpx; font-size: 26rpx; }
+.cloud-copy { margin: 28rpx 0; line-height: 1.7; }
+.loading { padding: 52rpx 0; text-align: center; }

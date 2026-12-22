@@ -1,4 +1,13 @@
 .intro { margin: 8rpx 0 32rpx; }
-.record { word-break: break-all; padding: 12rpx 0; }
-.record + .record { border-top: 1rpx solid #e3ecea; }
+.record { position: relative; word-break: break-all; }
+.record + .record::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 26rpx;
+  right: 26rpx;
+  height: 1rpx;
+  background: #e3ecea;
+}
+.record > view { padding: 20rpx 26rpx 4rpx; }
 .action { padding: 22rpx 10rpx; font-size: 26rpx; }

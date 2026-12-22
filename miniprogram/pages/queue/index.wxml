@@ -1,5 +1,5 @@
 <view class="page">
-  <view wx:if="{{failed}}" class="notice">暂时无法读取本机资料，请返回重试。</view>
+  <view wx:if="{{failed}}" class="notice">暂时无法读取资料，请返回重试。</view>
   <view wx:elif="{{!rows.length}}" class="card empty">
     <image class="icon" src="/assets/inbox.svg"/>
     <view class="line-title">{{trash ? '最近删除为空' : '没有待整理的资料'}}</view>
@@ -7,7 +7,7 @@
     <button class="secondary" bindtap="archive">查看就诊时间线</button>
   </view>
   <block wx:else>
-    <view class="muted intro">{{trash ? '「最近删除」不会自动清空。永久删除后无法恢复。' : '原件已保存在本机。点开资料核对原文、补全信息或关联就诊。'}}</view>
+    <view class="muted intro">{{trash ? '「最近删除」不会自动清空。永久删除后无法恢复。' : '点开资料核对原文、补全信息或关联就诊。'}}</view>
     <view class="card line-list">
       <view wx:for="{{rows}}" wx:key="id" class="record">
         <view wx:if="{{trash}}">

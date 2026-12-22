@@ -1,28 +1,42 @@
+const { openTab, entry } = require('../../services/cloud-entry')
 const store = require('../../services/store')
+const { sources } = require('../../services/intake')
 const { buildTimeline } = require('../../services/timeline')
+const { onShareAppMessage, onShareTimeline } = require('../../services/share')
 
 Page({
+  ...entry,
+  onShareAppMessage,
+  onShareTimeline,
+
   data: {
-    actions: [
-      { source: 'chat', name: '微信聊天', icon: 'messages-square' },
-      { source: 'camera', name: '拍照', icon: 'camera' },
-      { source: 'album', name: '相册', icon: 'image' }
-    ],
+    timelinePreview: false,
+    sources,
     recent: [], pending: 0, unlinked: 0, failed: false
   },
 
   onShow() {
-    try {
-      const docs = store.listDocs()
-      const recent = buildTimeline(store.listVisits(), docs).slice(0, 2)
-      this.setData({
-        recent, failed: false,
-        pending: docs.filter(d => d.status === 'todo').length,
-        unlinked: docs.filter(d => d.status === 'ok' && !d.visitId).length
-      })
-    } catch (_) {
-      this.setData({ recent: [], pending: 0, unlinked: 0, failed: true })
+    this.adding = false
+    const { timelinePreview } = getApp().globalData
+    if (timelinePreview) {
+      this.loadingArchive = null
+      this.setData({ timelinePreview: true })
+      return
     }
+    this.setData({ timelinePreview: false })
+    return openTab(this, () => {
+      try {
+        const docs = store.listDocs()
+        const recent = buildTimeline(store.listVisits(), docs).slice(0, 2)
+        this.setData({
+          recent, failed: false,
+          pending: docs.filter(d => d.status === 'todo').length,
+          unlinked: docs.filter(d => d.status === 'ok' && !d.visitId).length
+        })
+      } catch (_) {
+        this.setData({ recent: [], pending: 0, unlinked: 0, failed: true })
+      }
+    })
   },
 
   archive(e) {
@@ -31,7 +45,15 @@ Page({
   },
 
   add(e) {
-    wx.navigateTo({ url: '/pages/import/index?source=' + e.currentTarget.dataset.source })
+    if (this.adding) return
+    this.adding = true
+    wx.navigateTo({
+      url: '/pages/import/index?source=' + e.currentTarget.dataset.source,
+      fail: () => {
+        this.adding = false
+        wx.showToast({ icon: 'none', title: '无法打开，请重试' })
+      }
+    })
   },
 
   createVisit() {

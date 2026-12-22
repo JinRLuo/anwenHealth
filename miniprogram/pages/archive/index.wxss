@@ -11,12 +11,14 @@
   border-radius: 21rpx;
   font-size: 27rpx;
 }
+.mode.button-hover { background: rgba(0, 119, 105, .08); color: #007769; opacity: 1; }
 .active {
   background: #fff;
   color: #007769;
   box-shadow: 0 2rpx 8rpx rgba(0, 62, 48, .05);
   font-weight: 600;
 }
+.mode.active.button-hover { background: #f3f9f8; color: #007769; opacity: 1; }
 .action { min-height: 88rpx; font-size: 27rpx; font-weight: 600; }
 .action, .mode, .filter, .quick-links button, .more, .category {
   display: flex;
@@ -50,7 +52,9 @@
   min-height: 78rpx;
   margin-top: 12rpx;
 }
+.category.button-hover { background: #edf5f3; color: #163531; opacity: 1; transform: scale(.97); }
 .selected { background: #007769; color: #fff; font-weight: 500; }
+.category.selected.button-hover { background: #006156; color: #fff; opacity: 1; transform: scale(.97); }
 .caption { margin: -8rpx 0 4rpx; }
 .stay-hint { font-size: 24rpx; color: #007769; margin-bottom: 12rpx; }
 .doc-type { margin-right: 20rpx; flex-shrink: 0; padding: 12rpx 16rpx; border-radius: 18rpx; }

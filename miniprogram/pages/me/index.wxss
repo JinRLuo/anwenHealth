@@ -1,2 +1,5 @@
-.counts { margin-top: 12rpx; }
-.intro { margin-top: 20rpx; line-height: 1.7; }
+.stats { text-align: center; font-size: 26rpx; color: #607974; }
+.stats .fill + .fill { border-left: 1rpx solid #e3ece9; }
+.count { font-size: 44rpx; font-weight: 600; color: #065749; margin-bottom: 4rpx; }
+.space-head { gap: 12rpx; }
+.space-tag { font-size: 22rpx; padding: 2rpx 12rpx; }

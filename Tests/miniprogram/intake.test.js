@@ -44,31 +44,72 @@ test.afterEach(() => {
   delete global.getCurrentPages
 })
 
-test('先征得同意，再选会话文件；确认保存之前不写入本机，聊天发送时间不会传给存储', async t => {
+test('首页选择微信聊天后直接选取并上传一次，保留就诊归属，不使用聊天发送时间', async t => {
   const getVisit = t.mock.method(store, 'getVisit', () => visit)
   const save = t.mock.method(store, 'importFile', async () => ({ doc: draft, duplicate: false }))
   wx.chooseMessageFile = t.mock.fn(options => options.success({ tempFiles: [chatFile] }))
   wx.redirectTo = t.mock.fn()
   const page = mount('import', { source: 'chat', visitId: visit.id })
   assert.equal(getVisit.mock.calls[0].arguments[0], visit.id)
-  await page.choose()
   assert.equal(wx.chooseMessageFile.mock.callCount(), 0)
-  page.agree(event({}, ['yes']))
-  await page.choose()
+  await Promise.all([page.onReady(), page.onReady(), page.choose(event({ source: 'chat' }))])
+  assert.equal(wx.chooseMessageFile.mock.callCount(), 1)
   const picker = wx.chooseMessageFile.mock.calls[0].arguments[0]
   assert.equal(picker.count, 1)
   assert.equal(picker.type, 'all')
-  assert.equal(page.data.file.pdf, true)
-  assert.equal(save.mock.callCount(), 0)
-  wx.openDocument = t.mock.fn(options => options.success())
-  await page.preview()
-  assert.equal(wx.openDocument.mock.calls[0].arguments[0].showMenu, false)
-  await Promise.all([page.save(event()), page.save(event())])
+  assert.equal(page.data.file.path, undefined)
   assert.equal(save.mock.callCount(), 1)
   assert.deepEqual(save.mock.calls[0].arguments[0], {
     path: chatFile.path, name: chatFile.name, source: '微信聊天', visitId: visit.id
   })
   assert.equal(wx.redirectTo.mock.calls[0].arguments[0].url, '/pages/review/index?id=d3')
+})
+
+test('拍照和相册选好即上传，跳转失败后不会重复提交', async t => {
+  const save = t.mock.method(store, 'importFile', async () => ({ doc: draft, duplicate: false }))
+  wx.redirectTo = ({ fail }) => fail()
+  for (const [source, label] of [['camera', '拍照'], ['album', '相册']]) {
+    const path = 'wxfile://tmp/' + source + '.jpg'
+    wx.chooseMedia = ({ sourceType, success }) => {
+      assert.deepEqual(sourceType, [source])
+      success({ tempFiles: [{ tempFilePath: path, size: 1234 }] })
+    }
+    const page = mount('import', { source })
+    await page.onReady()
+    assert.equal(page.data.phase, 'blocked')
+    assert.match(page.data.error, /待整理/)
+    await page.retry()
+    assert.deepEqual(save.mock.calls.at(-1).arguments[0], { path, name: '', source: label, visitId: '' })
+  }
+  assert.equal(save.mock.callCount(), 2)
+})
+
+test('取消选择、无效就诊和离开页面后返回的文件均不会上传', async t => {
+  const save = t.mock.method(store, 'importFile', async () => ({ doc: draft }))
+  t.mock.method(store, 'getVisit', () => null)
+  wx.navigateBack = t.mock.fn()
+  wx.chooseMessageFile = t.mock.fn(({ fail }) => fail({ errMsg: 'chooseMessageFile:fail cancel' }))
+  const missing = mount('import', { visitId: 'missing', source: 'chat' })
+  await missing.onReady()
+  await missing.choose(event({ source: 'chat' }))
+  assert.equal(missing.data.phase, 'blocked')
+  assert.equal(wx.chooseMessageFile.mock.callCount(), 0)
+  const home = mount('import', { source: 'chat' })
+  await home.onReady()
+  assert.equal(wx.navigateBack.mock.callCount(), 1)
+  const page = mount('import')
+  await page.onReady()
+  assert.equal(wx.chooseMessageFile.mock.callCount(), 1)
+  await page.choose(event({ source: 'chat' }))
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(wx.navigateBack.mock.callCount(), 1)
+  let finish
+  wx.chooseMessageFile = ({ success }) => { finish = success }
+  const picking = page.choose(event({ source: 'chat' }))
+  page.onUnload()
+  finish({ tempFiles: [chatFile] })
+  await picking
+  assert.equal(save.mock.callCount(), 0)
 })
 
 test('拍照和相册仅取原图，聊天支持图片，取消和无关格式不创建记录', async () => {
@@ -91,21 +132,64 @@ test('拍照和相册仅取原图，聊天支持图片，取消和无关格式�
   await assert.rejects(intake.choose('chat'), /PDF/)
 })
 
-test('保存中断允许原页重试，重复导入不覆盖归属，已删除时定位最近删除', async t => {
+test('上传中断可在原页重试同一文件，重复导入不覆盖归属，已删除时定位最近删除', async t => {
   const page = mount('import', { source: 'chat' })
-  page.data.consent = true
-  page.data.file = chatFile
+  wx.chooseMessageFile = t.mock.fn(({ success }) => success({ tempFiles: [chatFile] }))
   const save = t.mock.method(store, 'importFile', async () => { throw new Error('空间不足') })
   wx.redirectTo = t.mock.fn()
   wx.showModal = options => options.success({ confirm: true })
-  const later = event({ action: 'later' })
-  await page.save(later)
+  await page.onReady()
   assert.equal(page.data.error, '空间不足')
-  assert.equal(page.data.saving, false)
+  assert.equal(page.data.phase, 'retry')
   assert.equal(wx.redirectTo.mock.callCount(), 0)
   save.mock.mockImplementation(async () => ({ doc: { ...draft, status: 'trash' }, duplicate: true }))
-  await page.save(later)
+  await Promise.all([page.retry(), page.retry()])
+  assert.equal(save.mock.callCount(), 2)
+  assert.deepEqual(save.mock.calls[0].arguments[0], save.mock.calls[1].arguments[0])
+  assert.equal(wx.chooseMessageFile.mock.callCount(), 1)
   assert.equal(wx.redirectTo.mock.calls[0].arguments[0].url, '/pages/queue/index?mode=trash')
+})
+
+test('文件超限时直接提示重选，服务端返回空间不足时不会重复提交同一份文件', async t => {
+  const { limitError, storageFull } = require('../../miniprogram/services/storage-limits')
+  const page = mount('import', { source: 'chat' })
+  const save = t.mock.method(store, 'importFile', async () => { throw limitError(storageFull) })
+  let size = 10 * 1024 ** 2 + 1
+  wx.chooseMessageFile = ({ success }) => success({ tempFiles: [{ ...chatFile, size }] })
+  await page.onReady()
+  assert.match(page.data.error, /10 MB/)
+  assert.equal(page.data.phase, 'idle')
+  assert.equal(save.mock.callCount(), 0)
+  size--
+  await page.choose(event({ source: 'chat' }))
+  assert.match(page.data.error, /500 MB/)
+  assert.equal(page.data.phase, 'idle')
+  await page.retry()
+  assert.equal(save.mock.callCount(), 1)
+})
+
+test('失败后取消重选不会上传旧文件，改选照片只上传新文件，离开后不跳转', async t => {
+  const page = mount('import', { source: 'chat' })
+  wx.chooseMessageFile = ({ success }) => success({ tempFiles: [chatFile] })
+  wx.redirectTo = t.mock.fn()
+  const save = t.mock.method(store, 'importFile', async () => { throw new Error('网络中断') })
+  await page.onReady()
+  wx.chooseMedia = ({ fail }) => fail({ errMsg: 'chooseMedia:fail cancel' })
+  await page.choose(event({ source: 'album' }))
+  assert.equal(page.data.error, '网络中断')
+  assert.equal(save.mock.callCount(), 1)
+  wx.chooseMedia = ({ success }) => success({ tempFiles: [{ tempFilePath: 'wxfile://tmp/new.jpg' }] })
+  let complete
+  save.mock.mockImplementation(() => new Promise(resolve => { complete = resolve }))
+  const task = page.choose(event({ source: 'camera' }))
+  await page.retry()
+  await page.choose(event({ source: 'chat' }))
+  assert.equal(save.mock.callCount(), 2)
+  assert.equal(save.mock.calls[1].arguments[0].path, 'wxfile://tmp/new.jpg')
+  page.onUnload()
+  complete({ doc: draft, duplicate: false })
+  await task
+  assert.equal(wx.redirectTo.mock.callCount(), 0)
 })
 
 test('住院期间只有一条匹配才给出候选，跨院、出院后与多次就诊需人工确认', () => {
@@ -130,14 +214,13 @@ function review(t, doc) {
   return mount('review', { id: doc.id })
 }
 
-test('OCR 自动补空并重置确认，保留已填和明确未注明的值，草稿不含识别全文', async t => {
+test('OCR 自动补空，不自动归档，保留已填和明确未注明的值，草稿不含识别全文', async t => {
   const saved = t.mock.method(store, 'saveDoc', input => input)
   const page = review(t, draft)
   const fields = { org: visit.org, title: '识别标题', type: '检查', date: '2026-12-01' }
   t.mock.method(ocr, 'recognize', async () => ({ text: '识别样本', fields }))
   page.input(event({ key: 'title' }, '手填标题'))
   page.toggleUnknown(event({ key: 'date' }))
-  page.confirm(event({}, ['yes']))
   await page.recognize()
   assert.deepEqual(page.data.autoFields, { type: true, org: true })
   assert.equal(page.data.form.type, '检查')
@@ -145,7 +228,7 @@ test('OCR 自动补空并重置确认，保留已填和明确未注明的值，�
   assert.equal(page.data.showText, false)
   const suggestions = page.data.suggestions
   for (const key of ['title', 'date']) assert.equal(suggestions.find(x => x.key === key).fillable, false)
-  assert.equal(page.data.confirmed, false)
+  assert.equal(saved.mock.callCount(), 0)
   assert.equal(page.data.form.org, visit.org)
   page.onHide()
   page.onUnload()
@@ -270,7 +353,7 @@ test('微信识别超时后恢复按钮，允许再次识别', async t => {
   assert.equal(page.data.showText, true)
 })
 
-test('核对页新建后选中正确就诊，错误勾选不归档，归档后不再用草稿覆盖', t => {
+test('核对页新建后选中正确就诊，点一次确认归档，重复点击和退出都不会重复写入', async t => {
   const saved = t.mock.method(store, 'saveDoc', input => input)
   const page = review(t, draft)
   wx.navigateTo = options => options.events.picked({ ...visit, id: 'v4' })
@@ -282,10 +365,8 @@ test('核对页新建后选中正确就诊，错误勾选不归档，归档后�
   page.input(event({ key: 'org' }, visit.org))
   page.input(event({ key: 'dept' }, visit.dept))
   page.selectDate(event({}, visit.start))
-  page.finish()
   assert.equal(saved.mock.callCount(), 0)
-  page.confirm(event({}, ['yes']))
-  page.finish()
+  await Promise.all([page.finish(), page.finish()])
   page.onUnload()
   assert.equal(saved.mock.callCount(), 1)
   assert.equal(saved.mock.calls[0].arguments[0].status, 'ok')
@@ -315,12 +396,14 @@ test('从住院导入会话 PDF，临时文件失效后手工核对归档，能�
   const { id, ...details } = visit
   const savedVisit = store.saveVisit(details)
   const importPage = mount('import', { visitId: savedVisit.id })
-  importPage.agree(event({}, ['yes']))
-  await importPage.choose()
-  await importPage.save(event({ action: 'later' }))
-  assert.equal(wx.redirectTo.mock.calls[0].arguments[0].url, '/pages/queue/index?visitId=' + savedVisit.id)
+  await importPage.choose(event({ source: 'chat' }))
   fs.entries.delete(source.path)
   const doc = store.listDocs()[0]
+  assert.equal(wx.redirectTo.mock.calls[0].arguments[0].url, '/pages/review/index?id=' + doc.id)
+  wx.navigateBack = t.mock.fn()
+  await mount('review', { id: doc.id }).later()
+  assert.equal(wx.navigateBack.mock.callCount(), 1)
+  assert.equal(store.getDoc(doc.id).status, 'todo')
   assert.deepEqual(fs.entries.get(store.pathFor(doc)), pdf)
   const find = () => buildTimeline(store.listVisits(), store.listDocs(), { period: '2026-12-01', query: '病理报告' })
   assert.equal(find().length, 0)
@@ -334,8 +417,7 @@ test('从住院导入会话 PDF，临时文件失效后手工核对归档，能�
   assert.equal(page.data.form.org, visit.org)
   page.selectDate(event({}, '2026-12-04'))
   assert.equal(page.data.mismatch, true)
-  page.confirm(event({}, ['yes']))
-  page.finish()
+  await page.finish()
   assert.deepEqual(find().map(row => row.id), [savedVisit.id])
   assert.equal(store.getVisit(savedVisit.id).end, visit.end)
 })

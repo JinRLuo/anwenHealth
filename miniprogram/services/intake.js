@@ -1,9 +1,10 @@
 const { isDate, today, withinVisit } = require('./dates')
 const { docTypes, unspecified } = require('./store')
+const { checkUpload } = require('./storage-limits')
 const sources = [
-  { id: 'chat', label: '微信聊天', icon: 'messages-square', action: '从聊天中选择' },
-  { id: 'camera', label: '拍照', icon: 'camera', action: '拍摄一张照片' },
-  { id: 'album', label: '相册', icon: 'image', action: '从相册中选择' }
+  { id: 'chat', label: '微信聊天', icon: 'messages-square' },
+  { id: 'camera', label: '拍照', icon: 'camera' },
+  { id: 'album', label: '相册', icon: 'image' }
 ]
 
 // 只取临时文件本身，不把会话发送时间或照片时间写为资料日期。
@@ -19,6 +20,7 @@ function selectedFile(source, file) {
     throw new Error('暂时只支持 PDF、JPG 和 PNG，请换一份资料。')
   }
   const bytes = Number(file.size) || 0
+  checkUpload(bytes)
   return {
     path, name, pdf,
     title: name || '照片',

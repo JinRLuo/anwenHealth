@@ -1,5 +1,5 @@
 <view class="page with-footer">
-  <view wx:if="{{failed}}" class="notice">无法读取本机档案，请返回重试。</view>
+  <view wx:if="{{failed}}" class="notice">无法读取档案，请返回重试。</view>
   <block wx:else>
     <view class="heading">关联到这次就诊</view>
     <view class="target">{{visitsLabel}}</view>

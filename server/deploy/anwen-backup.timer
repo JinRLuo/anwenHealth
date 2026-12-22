@@ -1,0 +1,10 @@
+[Unit]
+Description=Anwen daily archive index backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

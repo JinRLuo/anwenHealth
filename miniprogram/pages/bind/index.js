@@ -1,8 +1,10 @@
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const { withinVisit, describe } = require('../../services/dates')
 const { notify } = require('../../services/navigation')
 
 Page({
+  onShareAppMessage,
   data: { visitsLabel: '', rows: [], count: 0, mismatch: false, failed: false },
   onLoad(options) {
     try {
@@ -31,9 +33,9 @@ Page({
   save() {
     const ids = this.data.rows.filter(row => row.selected).map(row => row.id)
     if (!ids.length) return
-    const commit = () => {
+    const commit = async () => {
       try {
-        store.bindDocs(this.visitId, ids)
+        await store.bindDocs(this.visitId, ids)
         wx.navigateBack()
       } catch (error) { notify(error) }
     }

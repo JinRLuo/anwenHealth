@@ -9,7 +9,8 @@
     "pages/review/index",
     "pages/document/index",
     "pages/queue/index",
-    "pages/bind/index"
+    "pages/bind/index",
+    "pages/space/index"
   ],
   "window": {
     "navigationBarTitleText": "健康档案管家",

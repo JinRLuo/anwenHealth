@@ -1,0 +1,170 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { remoteStore, saveInvite, inviteKey } = require('../../miniprogram/services/remote')
+
+function setup(t, snapshot = { revision: 2, visits: [], docs: [{ id: 'd1', status: 'todo', size: 16 }] }) {
+  global.wx = {
+    login({ success }) { success({ code: 'test-code' }) },
+    request({ url, success }) {
+      const data = url.endsWith('/login')
+        ? { token: 'test-token', account: 'test-account' }
+        : snapshot
+      success({ statusCode: 200, data })
+    }
+  }
+  t.after(() => { delete global.wx })
+  return remoteStore()
+}
+
+test('上传前检查真实大小和剩余空间，待整理及最近删除均计入，正好达到上限可上传', async t => {
+  const unit = 1024 ** 2
+  const docs = Array.from({ length: 49 }, (_, i) => ({ status: i === 0 ? 'trash' : 'todo', size: 10 * unit }))
+  const client = setup(t, { revision: 2, visits: [], docs })
+  await client.refresh()
+  assert.equal(client.storageBytes(), 490 * unit)
+  const files = require('../../miniprogram/services/local-files')
+  let size = 10 * unit + 1
+  t.mock.method(files, 'inspect', () => ({ ext: 'jpg', size }))
+  wx.uploadFile = t.mock.fn(({ success }) => success({ statusCode: 201, data: { ticket: 'ok', ext: 'jpg', size } }))
+  const upload = () => client.importFile({ path: 'wxfile://tmp/test.jpg' })
+  await assert.rejects(upload(), /10 MB/)
+  size--
+  docs.push({ status: 'ok', size: 1 })
+  await assert.rejects(upload(), /500 MB/)
+  assert.equal(wx.uploadFile.mock.callCount(), 0)
+  docs.pop()
+  wx.request = ({ success }) => success({ statusCode: 200, data: { state: { revision: 3, docs, visits: [] }, result: {} } })
+  await upload()
+  assert.equal(wx.uploadFile.mock.callCount(), 1)
+})
+
+test('整批迁移在首份上传前检查单份和总大小，显示服务端统计的暂存空间', async t => {
+  const client = setup(t, { revision: 1, visits: [], docs: [], storageBytes: 2048 })
+  const files = require('../../miniprogram/services/local-files')
+  const docs = [{ size: 1024 }, { size: 10 * 1024 ** 2 + 1 }]
+  t.mock.method(files, 'load', () => ({ docs, visits: [] }))
+  wx.uploadFile = t.mock.fn()
+  await client.refresh()
+  assert.equal(client.storageBytes(), 2048)
+  await assert.rejects(client.migrate(() => {}), /10 MB/)
+  docs.splice(0, docs.length, ...Array(51).fill({ size: 10 * 1024 ** 2 }))
+  await assert.rejects(client.migrate(() => {}), /500 MB/)
+  assert.equal(wx.uploadFile.mock.callCount(), 0)
+})
+
+test('微信拦截请求时明确指出合法域名类别，修正后可直接重新读取', async t => {
+  const client = setup(t)
+  const original = wx.request
+  const refused = ({ fail }) => fail({ errMsg: 'request:fail url not in domain list, private-detail' })
+  wx.request = refused
+  await assert.rejects(client.refresh(), error =>
+    error.message.includes('request 合法域名') && !error.message.includes('private-detail'))
+  wx.request = original
+  await client.refresh()
+  assert.equal(client.getDoc('d1').id, 'd1')
+  wx.downloadFile = refused
+  await assert.rejects(client.download({ id: 'd1' }), /downloadFile 合法域名/)
+  const files = require('../../miniprogram/services/local-files')
+  t.mock.method(files, 'inspect', () => ({ ext: 'jpg', size: 16 }))
+  wx.uploadFile = refused
+  await assert.rejects(client.importFile({ path: 'wxfile://tmp/test.jpg' }), /uploadFile 合法域名/)
+})
+
+test('区分微信登录、超时、TLS 和一般网络失败，不回显原始错误', async t => {
+  const client = setup(t)
+  const login = wx.login
+  wx.login = ({ fail }) => fail({ errMsg: 'login:fail private-detail' })
+  await assert.rejects(client.refresh(), /微信登录失败/)
+  wx.login = login
+  for (const [reason, message] of [['timeout', /超时/], ['ssl hand shake error', /安全连接/], ['unknown', /网络/]]) {
+    wx.request = ({ fail }) => fail({ errMsg: 'request:fail ' + reason + ' private-detail' })
+    await assert.rejects(client.refresh(), error => message.test(error.message) && !error.message.includes('private-detail'))
+  }
+})
+
+test('动态配额、邀请码随登录上报及会员虚拟支付购买与状态轮询', async t => {
+  const unit = 1024 ** 2
+  const storage = new Map()
+  let memberUntil = 0
+  let accountCalls = 0
+  let loginBodies = []
+  global.wx = {
+    getStorageSync: key => storage.get(key),
+    setStorageSync: (key, val) => storage.set(key, val),
+    removeStorageSync: key => storage.delete(key),
+    login({ success }) { success({ code: 'wx-code' }) },
+    request({ url, method, data, success }) {
+      if (url.endsWith('/v1/login')) {
+        loginBodies.push(data)
+        return success({ statusCode: 200, data: { token: 't1', account: 'a1' } })
+      }
+      if (url.endsWith('/v1/archive') && method === 'GET') {
+        return success({
+          statusCode: 200,
+          data: {
+            revision: 2, visits: [], docs: [{ status: 'ok', size: 600 * unit }],
+            account: {
+              quota: 700 * unit, member: false, memberUntil, inviteCode: 'ABCD2345',
+              invited: true, invitePending: false, invites: { done: 0, pending: 0, space: 0, months: 0 },
+              offer: { id: 'anwen_vip_year_first', price: 3000, label: '首年' }, purchasable: true
+            }
+          }
+        })
+      }
+      if (url.endsWith('/v1/account')) {
+        accountCalls++
+        if (accountCalls >= 2) memberUntil = Date.now() + 365 * 86400000
+        return success({
+          statusCode: 200,
+          data: {
+            quota: memberUntil ? 20 * 1024 * unit : 700 * unit,
+            member: memberUntil > 0, memberUntil, inviteCode: 'ABCD2345',
+            invited: true, invitePending: false, invites: { done: 0, pending: 0, space: 0, months: 0 },
+            offer: { id: memberUntil ? 'anwen_vip_year' : 'anwen_vip_year_first', price: memberUntil ? 4800 : 3000, label: memberUntil ? '续费' : '首年' },
+            purchasable: true, storageBytes: 600 * unit
+          }
+        })
+      }
+      if (url.endsWith('/v1/membership/order')) {
+        return success({
+          statusCode: 200,
+          data: { order: 'AW1', mode: 'short_series_goods', signData: '{}', paySig: 'ps', signature: 'sig' }
+        })
+      }
+      success({ statusCode: 200, data: { state: { revision: 3, visits: [], docs: [{ status: 'ok', size: 600 * unit }] }, result: {} } })
+    },
+    requestVirtualPayment({ mode, signData, paySig, signature, success }) {
+      assert.equal(mode, 'short_series_goods')
+      assert.equal(signData, '{}')
+      assert.equal(paySig, 'ps')
+      assert.equal(signature, 'sig')
+      success({})
+    }
+  }
+  t.after(() => { delete global.wx })
+
+  assert.equal(saveInvite('bad!'), false)
+  assert.equal(saveInvite('abcd2345'), true)
+  assert.equal(storage.get(inviteKey), 'ABCD2345')
+
+  const client = remoteStore()
+  await client.refresh()
+  assert.deepEqual(loginBodies[0], { code: 'wx-code', invite: 'ABCD2345' })
+  assert.equal(storage.has(inviteKey), false)
+
+  // 700 MB 额度下已用 600 MB 仍允许继续上传
+  const files = require('../../miniprogram/services/local-files')
+  t.mock.method(files, 'inspect', () => ({ ext: 'jpg', size: 5 * unit }))
+  wx.uploadFile = t.mock.fn(({ success }) => success({ statusCode: 201, data: { ticket: 'ok', ext: 'jpg', size: 5 * unit } }))
+  await client.importFile({ path: 'wxfile://tmp/test.jpg' })
+  assert.equal(wx.uploadFile.mock.callCount(), 1)
+
+  // 发起购买后轮询至会员生效
+  const updated = await client.purchase()
+  assert.equal(updated.member, true)
+  assert.equal(updated.quota, 20 * 1024 * unit)
+
+  // 用户取消支付返回 CANCEL 错误码
+  wx.requestVirtualPayment = ({ fail }) => fail({ errCode: -2, errMsg: 'requestVirtualPayment:fail cancel' })
+  await assert.rejects(client.purchase(), { code: 'CANCEL' })
+})

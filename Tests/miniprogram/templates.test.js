@@ -42,13 +42,24 @@ test('页面、组件、事件、导航和静态资源引用完整', () => {
   }
 })
 
+test('隐私说明只提示自动上传和资料管理，不展示存储服务商或技术细节', t => {
+  const { entry } = require('../../miniprogram/services/cloud-entry')
+  global.wx = { showModal: t.mock.fn() }
+  t.after(() => { delete global.wx })
+  entry.privacy()
+  const { content, showCancel } = wx.showModal.mock.calls[0].arguments[0]
+  assert.match(content, /自动上传.*加密存储.*最近删除/)
+  assert.doesNotMatch(content, /阿里云|OSS|私有存储|服务器/)
+  assert.equal(showCancel, false)
+})
+
 test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨月住院卡片', {
   skip: !process.env.WECHAT_COMPILER_DIR && !fs.existsSync(path.join(bin, 'wcc')) && '本机未发现微信模板编译器'
 }, () => {
   const run = (tool, args) => execFileSync(path.join(bin, tool), args, {
     cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024
   })
-  const output = run('wcc', files('wxml'))
+  const output = run('wcc', [...files('wxml'), './components/cloud-entry.wxml'])
   assert.ok(run('wcsc', ['-lc', './app.wxss', ...files('wxss')]).length)
   const context = { window: {}, console: { log(error) { throw error } } }
   vm.runInNewContext(output, context)
@@ -63,6 +74,46 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
     const state = def.data || { visits: [row], compact: false }
     const tree = render(state, {})
     assert.ok(tree.children.length > 0, name)
+    assert.doesNotMatch(JSON.stringify(tree), /本人档案|云端保存|隐私与数据/)
+    if (['pages/home/index', 'pages/me/index', 'pages/archive/index'].includes(name)) {
+      for (const [step, label] of [['consent', '同意并登录'], ['legacy', '同意并迁移'], ['error', '重新读取']]) {
+        const gate = JSON.stringify(render({ ...state, cloudStep: step, legacy: { visits: 2, docs: 4 } }, {}))
+        assert.ok(gate.includes(label), name + ' ' + step)
+        assert.doesNotMatch(gate, /最近就诊|已归档资料|记就诊/)
+      }
+      for (const handler of ['connect', 'migrate', 'skipMigration', 'privacy']) assert.equal(typeof def[handler], 'function')
+    }
+    if (name === 'pages/me/index') {
+      for (const failed of [false, true]) {
+        const content = JSON.stringify(render({ ...state, failed }, {}))
+        assert.match(content, /"openType":"share"/)
+        assert.match(content, /分享小程序给朋友/)
+        assert.match(content, /"openType":"feedback"/)
+        assert.match(content, /意见反馈/)
+        assert.doesNotMatch(content, /只发送小程序卡片|不包含你的档案/)
+        assert.match(content, /隐私说明/)
+        if (!failed) assert.match(content, /500 MB/)
+        assert.doesNotMatch(content, /加密存入|阿里云|服务器/)
+      }
+    }
+    if (name === 'pages/home/index') {
+      const preview = JSON.stringify(render({ ...state, timelinePreview: true, recent: [row] }, {}))
+      assert.match(preview, /分享小程序不会发送个人档案/)
+      assert.doesNotMatch(preview, /最近就诊|测试医院|wx-button|visit-list/)
+      assert.match(JSON.stringify(tree), /最近就诊/)
+      assert.match(JSON.stringify(tree), /微信聊天.*拍照.*相册/)
+    }
+    if (name === 'pages/import/index') {
+      const content = JSON.stringify(tree)
+      assert.match(content, /微信聊天.*拍照.*相册/)
+      assert.match(content, /10 MB/)
+      assert.doesNotMatch(content, /checkbox|同意|保存并核对|确认保存/)
+      const file = { title: '示例.pdf', pdf: true }
+      const uploading = JSON.stringify(render({ ...state, phase: 'uploading', file }, {}))
+      assert.match(uploading, /正在上传/)
+      assert.doesNotMatch(uploading, /微信聊天|重新上传/)
+      assert.match(JSON.stringify(render({ ...state, phase: 'retry', file }, {})), /重新上传/)
+    }
     if (name === 'components/visit-list/index') {
       const content = JSON.stringify(tree)
       assert.match(content, /12月2日出院/)
@@ -75,11 +126,29 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
         autoFields: { title: true, type: true, org: true, dept: true, date: true }, autoCount: 5
       }
       const collapsed = JSON.stringify(render(review, {}))
+      assert.doesNotMatch(collapsed, /checkbox|勾选/)
+      assert.match(collapsed, /稍后整理.*确认归档/)
       assert.match(collapsed, /已自动填入 5 项/)
       assert.match(collapsed, /清除自动填入/)
       assert.match(collapsed, /示例医院/)
       assert.doesNotMatch(collapsed, /仅供对照的样本文字/)
       assert.match(JSON.stringify(render({ ...review, showText: true }, {})), /仅供对照的样本文字/)
+    }
+    if (name === 'pages/space/index') {
+      const free = JSON.stringify(render({ ...state, purchasable: true }, {}))
+      assert.match(free, /500 MB/)
+      assert.match(free, /200 MB/)
+      assert.match(free, /20 GB/)
+      assert.match(free, /首年优惠/)
+      assert.match(free, /"openType":"share"/)
+      const member = JSON.stringify(render({ ...state, member: true, memberUntilText: '2027-12-23', quotaText: '20 GB', purchasable: false }, {}))
+      assert.match(member, /2027-12-23 到期/)
+      assert.match(member, /邀请好友免费扩容/)
+      assert.doesNotMatch(member, /延会员|延长会员/)
+      assert.match(member, /会员购买即将开放/)
+      const over = JSON.stringify(render({ ...state, overQuota: true, invitePending: true }, {}))
+      assert.match(over, /原有资料仍可正常查看和导出/)
+      assert.match(over, /上传首份资料后/)
     }
   }
 })

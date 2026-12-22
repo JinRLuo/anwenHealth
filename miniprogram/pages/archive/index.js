@@ -1,4 +1,6 @@
+const { openTab, entry } = require('../../services/cloud-entry')
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const { today } = require('../../services/dates')
 const { buildTimeline, buildDocuments, periodLabel } = require('../../services/timeline')
 
@@ -6,6 +8,8 @@ const batchSize = 30
 const initialFilters = { query: '', period: '', kindIndex: 0, type: '全部' }
 
 Page({
+  ...entry,
+  onShareAppMessage,
   data: {
     ...initialFilters,
     mode: 'timeline',
@@ -31,6 +35,10 @@ Page({
   },
 
   reload() {
+    return openTab(this, () => this.renderArchiveList())
+  },
+
+  renderArchiveList() {
     const app = getApp()
     const intent = app.globalData.archiveIntent
     app.globalData.archiveIntent = ''

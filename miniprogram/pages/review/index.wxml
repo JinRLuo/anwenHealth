@@ -3,16 +3,17 @@
   <block wx:if="{{ready}}">
     <view class="card">
       <button class="row original" bindtap="preview">
-        <image class="icon" src="{{imagePath ? '/assets/file-image.svg' : '/assets/file-text.svg'}}" />
+        <image class="icon" src="{{isImage ? '/assets/file-image.svg' : '/assets/file-text.svg'}}" />
         <view class="fill">
           <view class="line-title">{{name}}</view>
-          <view class="muted">{{editing ? '已归档' : '原件已保存'}} · {{imagePath ? '图片' : 'PDF'}}</view>
+          <view class="muted">{{editing ? '已归档' : '原件已保存'}} · {{isImage ? '图片' : 'PDF'}}</view>
         </view>
         <text class="link">查看原件</text>
         <image class="arrow" src="/assets/chevron-right.svg"/>
       </button>
-      <block wx:if="{{imagePath}}">
-        <image class="photo" src="{{imagePath}}" bindtap="preview" mode="aspectFit" />
+      <block wx:if="{{isImage || imagePath}}">
+        <view wx:if="{{cloud}}" class="muted explain">点击识别后才会提取文字，识别全文不存入档案。</view>
+        <image wx:if="{{imagePath}}" class="photo" src="{{imagePath}}" bindtap="preview" mode="aspectFit" />
         <view wx:if="{{recognizing}}" class="between ocr-progress">
           <text>正在{{ocrStage}}…</text>
           <button class="link small-btn" bindtap="cancelRecognition">取消识别</button>
@@ -100,15 +101,9 @@
       <button wx:if="{{visitIndex && (!form.org || !form.dept)}}" class="link suggestion" bindtap="useVisitFields">
         用此次就诊信息补充{{form.org ? '科室' : (form.dept ? '医院' : '医院和科室')}}
       </button>
-      <checkbox-group bindchange="confirm">
-        <label class="row agreement">
-          <checkbox value="confirmed" checked="{{confirmed}}" color="#007769" />
-          <text class="fill">我已对照原件核对资料和就诊归属</text>
-        </label>
-      </checkbox-group>
     </view>
     <view class="footer">
-      <button class="secondary" bindtap="later">{{editing ? '取消' : '存为草稿'}}</button>
+      <button class="secondary" bindtap="later">{{editing ? '取消' : '稍后整理'}}</button>
       <button class="primary" bindtap="finish">{{editing ? '保存修改' : '确认归档'}}</button>
     </view>
   </block>

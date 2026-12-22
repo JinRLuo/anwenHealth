@@ -1,17 +1,16 @@
 const store = require('./store')
+const { preview } = require('./intake')
 
-function open(doc) {
-  return new Promise((resolve, reject) => {
-    const fail = () => reject(new Error('无法打开原件，请确认文件存在、可读且未加密。'))
-    if (!doc || doc.status === 'trash') return fail()
-    let path
-    try { path = store.pathFor(doc) } catch (_) { return fail() }
-    if (doc.ext === 'pdf') {
-      wx.openDocument({ filePath: path, fileType: 'pdf', showMenu: false, success: resolve, fail })
-    } else {
-      wx.previewImage({ current: path, urls: [path], showmenu: false, success: resolve, fail })
-    }
-  })
+async function open(doc) {
+  if (!doc || doc.status === 'trash') throw new Error('无法打开已移除的原件。')
+  let path
+  if (store.cloud) {
+    wx.showLoading({ title: '读取原件…', mask: true })
+    try { path = await store.download(doc) } finally { wx.hideLoading() }
+  } else {
+    path = store.pathFor(doc)
+  }
+  return preview({ path, pdf: doc.ext === 'pdf' })
 }
 
 module.exports = { open }

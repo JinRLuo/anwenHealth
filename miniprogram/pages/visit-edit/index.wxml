@@ -35,7 +35,6 @@
       </block>
       <view wx:if="{{error}}" class="error-text">{{error}}</view>
     </view>
-    <view class="muted">就诊记录仅保存在本机，之后可随时补充资料。</view>
     <button class="danger remove" bindtap="remove" wx:if="{{visit.id}}">删除空就诊</button>
     <view class="footer">
       <button class="secondary" bindtap="cancel">取消</button>

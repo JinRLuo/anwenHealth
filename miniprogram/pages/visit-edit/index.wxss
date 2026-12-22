@@ -1,6 +1,8 @@
 .switch { padding: 6rpx; background: #e6f0ee; border-radius: 24rpx; }
-.switch button { flex: 1; padding: 18rpx; color: #607974; font-size: 30rpx; }
+.switch button { flex: 1; padding: 18rpx; color: #607974; font-size: 30rpx; border-radius: 18rpx; }
+.switch button.button-hover { background: rgba(0, 119, 105, .08); color: #007769; opacity: 1; }
 .switch .current { background: #fff; color: #007769; font-weight: 600; border-radius: 18rpx; }
+.switch .current.button-hover { background: #f3f9f8; color: #007769; opacity: 1; }
 .choose-time { line-height: 92rpx; }
 .hint { margin-top: 16rpx; }
 .remove { margin-top: 40rpx; padding: 20rpx; }

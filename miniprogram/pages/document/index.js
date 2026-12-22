@@ -1,9 +1,11 @@
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const preview = require('../../services/preview')
 const { describe } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
 
 Page({
+  onShareAppMessage,
   data: { doc: null, imagePath: '', visit: null, others: [] },
 
   onLoad({ id }) { this.id = id },
@@ -38,10 +40,10 @@ Page({
       title: '移入最近删除？',
       content: '这份资料将从就诊和搜索结果里移除。可在「我的 → 最近删除」中恢复。',
       confirmText: '移入', confirmColor: '#b63f34',
-      success: res => {
+      success: async res => {
         if (!res.confirm) return
         try {
-          store.removeDoc(this.id)
+          await store.removeDoc(this.id)
           if (getCurrentPages().length > 1) wx.navigateBack()
           else wx.switchTab({ url: '/pages/home/index' })
         } catch (error) { notify(error) }

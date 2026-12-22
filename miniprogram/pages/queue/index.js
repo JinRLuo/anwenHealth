@@ -1,7 +1,9 @@
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const { notify, showDetail } = require('../../services/navigation')
 
 Page({
+  onShareAppMessage,
   data: { trash: false, rows: [], failed: false },
   onLoad(options) {
     this.visitId = options.visitId || ''
@@ -25,9 +27,9 @@ Page({
     } catch (_) { this.setData({ rows: [], failed: true }) }
   },
   open(e) { showDetail('document', e.currentTarget.dataset.id) },
-  restore(e) {
+  async restore(e) {
     try {
-      store.restoreDoc(e.currentTarget.dataset.id)
+      await store.restoreDoc(e.currentTarget.dataset.id)
       this.onShow()
       wx.showToast({ title: '已恢复' })
     } catch (error) { notify(error) }
@@ -36,14 +38,14 @@ Page({
     const id = e.currentTarget.dataset.id
     wx.showModal({
       title: '永久删除这份资料？',
-      content: '将删除这份资料在小程序内的原件和整理信息。操作无法撤销。',
+      content: '将移除当前账号的记录并安排清除原件，无法撤销。本机旧副本和来源文件不受影响。',
       confirmText: '永久删除', confirmColor: '#b63f34',
-      success: res => {
+      success: async res => {
         if (!res.confirm) return
         try {
-          store.purgeDoc(id)
+          await store.purgeDoc(id)
           this.onShow()
-          wx.showToast({ title: '已删除' })
+          wx.showToast({ title: '已移除' })
         } catch (error) { notify(error) }
       }
     })

@@ -1,8 +1,10 @@
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const { today, isDate } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
 
 Page({
+  onShareAppMessage,
   data: {
     visit: { org: '', dept: '', kind: '门诊', start: '', end: '', time: '' },
     kinds: ['门诊', '住院'], today: '', error: '', missing: false
@@ -34,14 +36,14 @@ Page({
     this.setData({ ['visit.' + e.currentTarget.dataset.field]: '', error: '' })
   },
 
-  save() {
+  async save() {
     if (this.saving) return
     const input = { ...this.data.visit }
     if (input.kind === '住院') input.time = ''
     else input.end = ''
     this.saving = true
     try {
-      const visit = store.saveVisit(input)
+      const visit = await store.saveVisit(input)
       if (this.pick) {
         this.getOpenerEventChannel().emit('picked', visit)
         wx.navigateBack()
@@ -61,10 +63,10 @@ Page({
       title: '删除这次就诊？',
       content: '仅可删除没有关联资料的就诊，删除后无法恢复。',
       confirmText: '删除', confirmColor: '#b63f34',
-      success: result => {
+      success: async result => {
         if (!result.confirm) return
         try {
-          store.removeVisit(this.data.visit.id)
+          await store.removeVisit(this.data.visit.id)
           wx.navigateBack({ delta: 2 })
         } catch (error) { notify(error) }
       }

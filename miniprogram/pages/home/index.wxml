@@ -1,4 +1,24 @@
-<view class="page">
+<import src="../../components/cloud-entry.wxml"/>
+<view wx:if="{{timelinePreview}}" class="page">
+  <image class="preview-cover" src="/assets/share-icon.jpg" mode="widthFix" alt="健康档案管家"/>
+  <view class="card line-list">
+    <view class="line">
+      <image class="icon" src="/assets/calendar-plus.svg" aria-hidden="true"/>
+      <view class="fill">记录门诊和住院<view class="muted">记下日期、医院和科室，按时间回看每次就诊。</view></view>
+    </view>
+    <view class="line">
+      <image class="icon" src="/assets/folder-plus.svg" aria-hidden="true"/>
+      <view class="fill">整理病历、报告和处方<view class="muted">把聊天文件或照片归到对应的就诊。</view></view>
+    </view>
+    <view class="line">
+      <image class="icon" src="/assets/search.svg" aria-hidden="true"/>
+      <view class="fill">复诊时找原件<view class="muted">按日期筛选，或搜索医院、科室和报告名称。</view></view>
+    </view>
+  </view>
+  <view class="subtle">分享小程序不会发送个人档案。</view>
+</view>
+<block wx:elif="{{cloudStep}}"><template is="cloudEntry" data="{{cloudStep, cloudMessage, legacy}}"/></block>
+<view wx:else class="page">
   <button class="search row" bindtap="archive" data-intent="search">
     <image class="icon" src="/assets/search.svg"/>搜医院、报告名称或日期
   </button>
@@ -7,15 +27,14 @@
       <view class="paper"></view><view class="cover"><image src="/assets/plus.svg"/></view>
     </view>
     <view class="headline">添加就诊资料</view>
-    <view class="row device"><image class="icon" src="/assets/lock-keyhole.svg"/>本人档案 · 仅本机</view>
     <view class="between sources">
-      <button wx:for="{{actions}}" wx:key="source" data-source="{{item.source}}" class="row source" bindtap="add">
-        <image class="icon" src="/assets/{{item.icon}}.svg"/>{{item.name}}
+      <button wx:for="{{sources}}" wx:key="id" data-source="{{item.id}}" class="row source" bindtap="add">
+        <image class="icon" src="/assets/{{item.icon}}.svg"/>{{item.label}}
       </button>
     </view>
   </view>
 
-  <view class="notice" wx:if="{{failed}}">未能读取本机档案，请重新打开小程序。请勿清除本机数据。</view>
+  <view class="notice" wx:if="{{failed}}">未能读取档案，请稍后重试。</view>
   <block wx:else>
     <view class="between shortcuts">
       <button class="quick row" bindtap="pending">

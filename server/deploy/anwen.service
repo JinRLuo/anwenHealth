@@ -1,0 +1,25 @@
+[Unit]
+Description=Anwen Health Archive
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=anwen
+Group=anwen
+WorkingDirectory=/opt/anwen/server
+EnvironmentFile=/etc/anwen/archive.env
+ExecStart=/opt/anwen/runtime/bin/node index.js
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/anwen/server/data
+MemoryMax=768M
+TasksMax=80
+
+[Install]
+WantedBy=multi-user.target

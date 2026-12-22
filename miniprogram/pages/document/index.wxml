@@ -6,7 +6,7 @@
     <view class="notice" wx:else>原件已保存，核对后才能在归档资料中查找。</view>
     <button class="card original" bindtap="original">
       <image wx:if="{{imagePath}}" class="thumb" src="{{imagePath}}" mode="aspectFit" binderror="imageError"/>
-      <image wx:else class="pdf" src="/assets/file-text.svg"/>
+      <image wx:else class="pdf" src="{{doc.ext === 'pdf' ? '/assets/file-text.svg' : '/assets/file-image.svg'}}"/>
       <view class="name">{{doc.name}}</view>
       <view class="muted">{{doc.source}} · {{size}}</view>
       <view class="link open">查看原件 ›</view>

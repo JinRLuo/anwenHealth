@@ -1,0 +1,15 @@
+[Unit]
+Description=Anwen encrypted archive index backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=anwen
+Group=anwen
+WorkingDirectory=/opt/anwen/server
+EnvironmentFile=/etc/anwen/archive.env
+ExecStart=/opt/anwen/runtime/bin/node backup.js backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true

@@ -1,0 +1,24 @@
+<template name="cloudEntry">
+  <view class="page">
+    <view wx:if="{{cloudStep === 'loading'}}" class="muted loading">{{cloudMessage}}</view>
+    <view wx:else class="card">
+      <block wx:if="{{cloudStep === 'consent'}}">
+        <view class="heading">欢迎使用健康档案管家</view>
+        <view class="cloud-copy">微信登录后，选中的资料会自动上传并加密保存至你的个人云空间。<text class="link" bindtap="privacy">隐私说明</text></view>
+        <button class="primary" bindtap="connect">同意并登录</button>
+      </block>
+      <block wx:elif="{{cloudStep === 'legacy'}}">
+        <view wx:if="{{legacy.unreadable}}" class="notice">旧档案无法读取，请保留本机数据。重新读取后可再试迁移。</view>
+        <view wx:else class="cloud-copy">此设备上有 {{legacy.visits}} 次就诊、{{legacy.docs}} 份资料。是否迁移至当前微信账号？</view>
+        <view wx:if="{{!legacy.unreadable}}" class="cloud-copy subtle">将上传全部原件和整理信息，包括待整理和最近删除。本机旧副本会保留。请确认这些资料属于你。</view>
+        <button wx:if="{{legacy.unreadable}}" class="primary" bindtap="connect">重新读取</button>
+        <button wx:else class="primary" bindtap="migrate">同意并迁移全部档案</button>
+        <button class="secondary cloud-copy" bindtap="skipMigration">暂不迁移</button>
+      </block>
+      <block wx:else>
+        <view class="cloud-copy subtle">{{cloudMessage}}</view>
+        <button wx:if="{{cloudStep === 'error'}}" class="secondary" bindtap="connect">重新读取</button>
+      </block>
+    </view>
+  </view>
+</template>

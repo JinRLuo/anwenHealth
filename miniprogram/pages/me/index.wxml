@@ -1,24 +1,48 @@
-<view class="page">
-  <view class="card">
-    <view class="between">
-      <view class="heading">本人档案</view><text class="tag">仅本机</text>
+<import src="../../components/cloud-entry.wxml"/>
+<block wx:if="{{cloudStep}}"><template is="cloudEntry" data="{{cloudStep, cloudMessage, legacy}}"/></block>
+<view wx:else class="page">
+  <view wx:if="{{failed}}" class="notice">未能读取资料，请稍后重试。</view>
+  <block wx:else>
+    <view class="card row stats">
+      <view class="fill"><view class="count">{{visits}}</view>就诊次数</view>
+      <view class="fill"><view class="count">{{saved}}</view>已归档资料</view>
     </view>
-    <view class="muted counts" wx:if="{{!failed}}">{{visits}} 次就诊 · {{saved}} 份已归档资料</view>
-    <view wx:else class="danger">本机数据读取失败，请保留数据后重试。</view>
-  </view>
-  <view class="card line-list" wx:if="{{!failed}}">
-    <button class="line" bindtap="queue" data-mode="todo">
-      <image class="icon" src="/assets/inbox.svg"/><text class="fill">待整理</text><text class="muted">{{pending}} 份</text><image class="arrow" src="/assets/chevron-right.svg"/>
+    <view class="card line-list">
+      <button class="line" bindtap="queue" data-mode="todo">
+        <image class="icon" src="/assets/inbox.svg"/><text class="fill">待整理</text><text class="muted">{{pending}} 份</text><image class="arrow" src="/assets/chevron-right.svg"/>
+      </button>
+      <button class="line" bindtap="queue" data-mode="trash">
+        <image class="icon" src="/assets/trash-2.svg"/><text class="fill">最近删除</text><text class="muted">{{trash}} 份</text><image class="arrow" src="/assets/chevron-right.svg"/>
+      </button>
+      <button class="line" bindtap="space">
+        <image class="icon" src="/assets/hard-drive.svg"/>
+        <view class="fill">
+          <view class="row space-head">
+            <text>云空间</text>
+            <text wx:if="{{member}}" class="tag space-tag">会员</text>
+          </view>
+          <view class="muted">邀请好友或开通会员可扩容</view>
+        </view>
+        <text class="muted">{{size}} / {{storageLimit}}</text>
+        <image class="arrow" src="/assets/chevron-right.svg"/>
+      </button>
+    </view>
+  </block>
+  <view class="card line-list">
+    <button class="line" open-type="share">
+      <image class="icon" src="/assets/messages-square.svg" aria-hidden="true"/>
+      <text class="fill">分享小程序给朋友</text>
+      <image class="arrow" src="/assets/chevron-right.svg" aria-hidden="true"/>
     </button>
-    <button class="line" bindtap="queue" data-mode="trash">
-      <image class="icon" src="/assets/trash-2.svg"/><text class="fill">最近删除</text><text class="muted">{{trash}} 份</text><image class="arrow" src="/assets/chevron-right.svg"/>
+    <button class="line" open-type="feedback">
+      <image class="icon" src="/assets/feedback.svg" aria-hidden="true"/>
+      <text class="fill">意见反馈</text>
+      <image class="arrow" src="/assets/chevron-right.svg" aria-hidden="true"/>
     </button>
-    <view class="line"><image class="icon" src="/assets/hard-drive.svg"/><view class="fill">原件占用空间<view class="muted">包含待整理和最近删除</view></view><text>{{size}}</text></view>
-  </view>
-  <view class="card">
-    <view class="line-title">隐私与数据</view>
-    <view class="subtle intro">原件和整理信息仅保存在本机。小程序不会对资料单独加密，也不会备份到云端。清理微信数据、卸载微信或换机可能导致资料丢失，请保留原件。</view>
-    <view class="subtle intro">只处理你选择的文件。图片识别由你主动发起，建议值须人工核对。你可以跳过识别并手工填写。</view>
-    <view class="subtle intro">在资料详情移入最近删除后，可在这里恢复或永久删除。空就诊可在就诊编辑页删除。</view>
+    <button class="line" bindtap="privacy">
+      <image class="icon" src="/assets/shield-check.svg" aria-hidden="true"/>
+      <text class="fill">隐私说明</text>
+      <image class="arrow" src="/assets/chevron-right.svg" aria-hidden="true"/>
+    </button>
   </view>
 </view>

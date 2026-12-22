@@ -43,15 +43,19 @@ function commit(data) {
   if (previous) discard(root() + '/' + indexName(previous.revision))
 }
 
-function load() {
+function load(readOnly = false) {
   if (current) return current
   try {
-    if (!fs().readdirSync(wx.env.USER_DATA_PATH).includes(directory)) fs().mkdirSync(root())
+    if (!fs().readdirSync(wx.env.USER_DATA_PATH).includes(directory)) {
+      if (readOnly) return null
+      fs().mkdirSync(root())
+    }
     const names = fs().readdirSync(root())
     const generations = names.filter(n => indexPattern.test(n))
     const latest = generations.sort((a, b) => b.length - a.length || b.localeCompare(a))[0]
     if (!latest) {
       if (names.some(n => originalPattern.test(n))) throw new Error()
+      if (readOnly) return null
       commit({ visits: [], docs: [] })
       return current
     }
@@ -65,6 +69,8 @@ function load() {
       || snapshot.docs.some(d => !['todo', 'ok', 'trash'].includes(d.status)
         || (d.visitId && !visitIds.has(d.visitId)))) throw new Error()
     const referenced = new Set(snapshot.docs.map(originalName))
+    // Migration must never sweep, rewrite or create legacy files.
+    if (readOnly) return snapshot
     // A killed import may have left an unpublished copy. Only sweep files
     // belonging to our namespace after validating the latest index.
     names.forEach(name => {

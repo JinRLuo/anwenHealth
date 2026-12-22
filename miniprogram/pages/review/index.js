@@ -1,4 +1,5 @@
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const { today } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
 const { open } = require('../../services/preview')
@@ -6,10 +7,11 @@ const ocr = require('../../services/ocr')
 const intake = require('../../services/intake')
 
 Page({
+  onShareAppMessage,
   data: {
     ready: false, editing: false, error: '', imagePath: '', name: '',
     types: intake.docTypes, typeIndex: 0, unspecified: intake.unspecified,
-    form: {}, visitOptions: [], confirmed: false, autoFields: {}, autoCount: 0,
+    form: {}, visitOptions: [], autoFields: {}, autoCount: 0,
     recognizing: false, ocrStage: '', recognizedText: '', showText: false, suggestions: [], ocrError: ''
   },
 
@@ -30,7 +32,7 @@ Page({
       }
       this.typeChosen = editing || !!doc.typeChosen || (doc.type !== '其他' && !autoFields.type)
       this.setData({
-        ready: true, editing, name: doc.name, form, today: today(),
+        ready: true, editing, cloud: !!store.cloud, isImage: doc.ext !== 'pdf', name: doc.name, form, today: today(),
         autoFields, autoCount: Object.keys(autoFields).length,
         imagePath: doc.ext === 'pdf' ? '' : store.pathFor(doc),
         typeIndex: intake.docTypes.indexOf(doc.type),
@@ -55,14 +57,20 @@ Page({
   },
 
   saveDraft() {
-    if (this.data.editing || !this.dirty) return
+    if (this.data.editing || !this.dirty || this.saving) return this.draftTask
+    this.dirty = false
+    this.draftTask = this.writeDraft()
+    return this.draftTask
+  },
+
+  async writeDraft() {
     try {
-      store.saveDoc({
+      await store.saveDoc({
         id: this.doc.id, ...this.data.form, status: 'todo',
         autoKeys: Object.keys(this.data.autoFields), typeChosen: this.typeChosen
       })
-      this.dirty = false
     } catch (error) {
+      this.dirty = true
       wx.showToast({ icon: 'none', title: '本次草稿未保存' })
     }
   },
@@ -75,7 +83,7 @@ Page({
     const form = { ...this.data.form, ...changes }
     this.dirty = true
     if ('type' in changes) this.typeChosen = source === 'manual'
-    const patch = { confirmed: false, error: '' }
+    const patch = { error: '' }
     const autoFields = { ...this.data.autoFields }
     for (const key of Object.keys(changes)) {
       patch['form.' + key] = form[key]
@@ -148,13 +156,16 @@ Page({
   },
 
   async recognize() {
-    if (this.data.recognizing || !this.data.imagePath) return
+    if (this.data.recognizing || !this.data.isImage || this.saving) return
     const job = this.ocrJob = {}
     this.setData({ recognizing: true, ocrStage: '准备识别', ocrError: '' })
     try {
-      const { text, fields } = await ocr.recognize(this.data.imagePath, this, stage => {
-        if (this.ocrJob === job) this.setData({ ocrStage: stage })
-      })
+      if (store.cloud) this.setData({ ocrStage: '识别图片文字' })
+      const { text, fields } = store.cloud
+        ? await store.recognize(this.doc.id, job)
+        : await ocr.recognize(this.data.imagePath, this, stage => {
+          if (this.ocrJob === job) this.setData({ ocrStage: stage })
+        })
       if (this.ocrJob !== job) return
       this.fields = fields
       const suggestions = intake.suggestions(fields, this.data.form, this.typeChosen)
@@ -179,6 +190,8 @@ Page({
 
   cancelRecognition() {
     if (!this.ocrJob) return
+    this.ocrJob.cancelled = true
+    if (this.ocrJob.task) this.ocrJob.task.abort()
     this.ocrJob = null
     if (!this.closed) this.setData({ recognizing: false, ocrStage: '' })
     ocr.cancel(this)
@@ -201,36 +214,38 @@ Page({
     if (item && item.fillable) this.update({ [item.key]: item.value })
   },
 
-  confirm(event) {
-    this.setData({ confirmed: !!event.detail.value.length, error: '' })
-  },
-
-  later() {
+  async later() {
+    if (this.saving) return
+    this.cancelRecognition()
     if (this.data.editing) {
       wx.navigateBack()
       return
     }
-    this.saveDraft()
-    if (this.dirty) return
+    if (this.leaving) return
+    this.leaving = true
+    await this.saveDraft()
+    this.leaving = false
+    if (this.dirty || this.closed || this.saving) return
     const pages = getCurrentPages()
     if (pages.length > 1) wx.navigateBack()
     else wx.redirectTo({ url: '/pages/queue/index' })
     wx.showToast({ icon: 'none', title: '已存入待整理' })
   },
 
-  finish() {
-    if (this.saving) return
-    if (!this.data.confirmed) {
-      return notify(new Error('请对照原件核对后勾选确认。'))
-    }
+  async finish() {
+    if (this.saving || this.leaving || this.closed || !this.data.ready) return
     try {
+      this.cancelRecognition()
       this.saving = true
-      const doc = store.saveDoc({ id: this.doc.id, ...this.data.form, status: 'ok' })
+      if (store.cloud) wx.showLoading({ title: '保存中…', mask: true })
+      const doc = await store.saveDoc({ id: this.doc.id, ...this.data.form, status: 'ok' })
       this.dirty = false
-      showDetail('document', doc.id, true)
+      if (!this.closed) showDetail('document', doc.id, true)
     } catch (error) {
       this.saving = false
       notify(error)
+    } finally {
+      if (store.cloud) wx.hideLoading()
     }
   }
 })

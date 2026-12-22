@@ -7,6 +7,7 @@
 .form-label .tag, .label-line .tag { margin-left: 14rpx; }
 .results, .explain, .notice { margin-top: 20rpx; }
 .results .line { padding: 10rpx 0; }
+.results .line + .line::before { left: 0; right: 0; }
 .results .toggle { width: 100%; min-height: 88rpx; }
 .ocr-text { display: block; font-size: 26rpx; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
 .label-line { margin-top: 8rpx; font-size: 26rpx; font-weight: 500; }
@@ -14,5 +15,4 @@
 .label-line button, .small-btn, .results .toggle { display: flex; align-items: center; justify-content: center; }
 .visit { padding-top: 20rpx; padding-bottom: 20rpx; font-size: 28rpx; }
 .suggestion { width: 100%; text-align: left; margin-top: 12rpx; padding: 16rpx; font-size: 26rpx; background: #e3f3ef; border-radius: 20rpx; word-break: break-all; }
-.agreement { min-height: 100rpx; padding-top: 22rpx; }
-.agreement checkbox { margin-right: 12rpx; }
+.suggestion.button-hover { background: #cde7e0; color: #006156; opacity: 1; transform: scale(.99); }

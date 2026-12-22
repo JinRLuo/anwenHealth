@@ -1,66 +1,38 @@
-<view class="page with-footer">
+<view class="page">
   <view wx:if="{{visit}}" class="card row visit">
     <image class="icon" src="/assets/calendar.svg" />
-    <view class="fill">
-      <view class="muted">补充到这次就诊</view>
-      <view>{{visit}}</view>
-    </view>
+    <view class="fill">{{visit}}</view>
   </view>
-
-  <block wx:if="{{!file && !blocked}}">
-    <view class="card">
-      <view class="heading">选择资料来源</view>
-      <view class="row sources">
-        <button wx:for="{{sources}}" wx:key="id" class="fill {{source.id === item.id ? 'active' : ''}}"
-          data-index="{{index}}" disabled="{{selecting}}" bindtap="changeSource">
-          <image class="icon" src="/assets/{{item.icon}}.svg" />
-          <text>{{item.label}}</text>
-        </button>
-      </view>
-      <view class="muted">{{source.id === 'chat' ? '每次选一份 PDF、JPG 或 PNG。仅获取你选中的文件。' : '每次添加一张 JPG 或 PNG 图片，请确保文字清晰。'}}</view>
-    </view>
-    <view class="card">
-      <view class="row"><image class="icon" src="/assets/shield-check.svg" /><text class="line-title">资料如何保管</text></view>
-      <view class="subtle disclosure">你选择的原件和核对信息仅用于整理、查找和展示。保存后，资料只留在本机，直到你在「最近删除」中永久删除或清理小程序数据。</view>
-      <view class="subtle disclosure">小程序不会对资料单独加密，也不会备份到云端。换机或清理数据后可能无法恢复，请保留原件。</view>
-      <checkbox-group bindchange="agree">
-        <label class="row agreement">
-          <checkbox value="yes" checked="{{consent}}" color="#007769" disabled="{{selecting}}" />
-          <text class="fill">我同意按以上方式处理本次资料</text>
-        </label>
-      </checkbox-group>
-    </view>
-  </block>
-
-  <block wx:if="{{file}}">
-    <view class="card">
+  <view wx:if="{{phase === 'opening' || phase === 'picking'}}" class="muted loading">正在打开…</view>
+  <view wx:elif="{{phase === 'blocked'}}" class="card">
+    <view class="notice">{{error}}</view>
+    <button class="secondary" bindtap="back">返回</button>
+  </view>
+  <block wx:elif="{{phase !== 'done'}}">
+    <view wx:if="{{file}}" class="card">
       <view class="row">
-        <image class="file-icon" src="{{file.pdf ? '/assets/file-text.svg' : '/assets/file-image.svg'}}" />
+        <image class="icon" src="{{file.pdf ? '/assets/file-text.svg' : '/assets/file-image.svg'}}"/>
         <view class="fill">
           <view class="line-title">{{file.title}}</view>
-          <view class="muted">{{source.label}} · {{file.pdf ? 'PDF' : '图片'}} {{file.sizeText}}</view>
+          <view class="muted">{{file.sizeText}}</view>
         </view>
-        <button class="link replace" bindtap="choose" disabled="{{selecting || saving}}">重选</button>
+        <text wx:if="{{phase === 'uploading'}}" class="link">正在上传…</text>
       </view>
-      <button class="preview" bindtap="preview" disabled="{{selecting || saving}}">
-        <image wx:if="{{!file.pdf}}" class="photo" src="{{file.path}}" mode="aspectFit" />
-        <view wx:else class="pdf">PDF</view>
-        <text class="link">{{file.pdf ? '打开 PDF 预览' : '查看大图'}}</text>
-      </button>
+      <block wx:if="{{phase === 'retry'}}">
+        <view class="error-text">{{error}}</view>
+        <button class="primary retry" bindtap="retry">重新上传</button>
+      </block>
     </view>
-    <view class="card">
-      <view class="row"><image class="icon" src="/assets/hard-drive.svg" /><text class="line-title">保存到本人档案</text></view>
-      <view class="subtle disclosure">仅保存在这台设备。{{visit ? '核对归档后才会计入这次就诊。' : '稍后可在「待整理」中继续核对。'}}</view>
-      <view class="muted">{{file.pdf ? 'PDF 支持预览和手工整理。' : '核对时可尝试识别图片文字。'}}</view>
+    <view wx:if="{{phase === 'idle' || phase === 'retry'}}" class="card">
+      <view class="heading">{{phase === 'retry' ? '重新选择资料' : '选择资料来源'}}</view>
+      <view class="row sources">
+        <button wx:for="{{sources}}" wx:key="id" class="fill" data-source="{{item.id}}" bindtap="choose">
+          <image class="icon" src="/assets/{{item.icon}}.svg"/>
+          {{item.label}}
+        </button>
+      </view>
+      <view class="muted">支持 PDF、JPG、PNG，单份不超过 {{fileLimit}}。</view>
+      <view wx:if="{{error && !file}}" class="error-text">{{error}}</view>
     </view>
   </block>
-  <view wx:if="{{error}}" class="error-text">{{error}}</view>
-  <view class="footer" wx:if="{{!file}}">
-    <button class="secondary" bindtap="cancel" disabled="{{selecting}}">暂不添加</button>
-    <button wx:if="{{!blocked}}" class="primary" bindtap="choose" disabled="{{selecting}}">{{source.action}}</button>
-  </view>
-  <view class="footer" wx:else>
-    <button class="secondary" data-action="later" bindtap="save" disabled="{{selecting || saving}}">先存，稍后整理</button>
-    <button class="primary" data-action="review" bindtap="save" disabled="{{selecting || saving}}">{{saving ? '正在保存…' : '保存并核对'}}</button>
-  </view>
 </view>

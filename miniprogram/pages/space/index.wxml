@@ -1,0 +1,83 @@
+<view class="page">
+  <view wx:if="{{error}}" class="notice row between">
+    <text class="fill">{{error}}</text>
+    <button class="link retry" bindtap="load">重试</button>
+  </view>
+
+  <view wx:if="{{loading}}" class="card loading muted">加载中…</view>
+
+  <block wx:else>
+    <view class="card">
+      <view class="between">
+        <view class="row title-row">
+          <image class="icon" src="/assets/hard-drive.svg" aria-hidden="true"/>
+          <text class="heading">当前空间</text>
+        </view>
+        <text wx:if="{{member}}" class="tag">会员 · {{memberUntilText}} 到期</text>
+        <text wx:else class="muted">普通用户</text>
+      </view>
+      <view class="usage-line between">
+        <text class="usage-num">{{usedText}}</text>
+        <text class="muted">共 {{quotaText}}</text>
+      </view>
+      <view class="bar"><view class="bar-fill {{overQuota ? 'bar-over' : ''}}" style="width: {{percent}}%"/></view>
+      <view class="muted note">含暂存和最近删除 · 单份原件上限 10 MB</view>
+      <view wx:if="{{overQuota}}" class="notice inner-notice">已用空间超过当前可用额度，原有资料仍可正常查看和导出；续费会员或清理空间后可继续上传。</view>
+      <view wx:if="{{invitePending}}" class="tip">你已接受好友邀请，上传首份资料后将自动额外获得 {{inviteeBonusText}} 永久空间。</view>
+      <view class="breakdown muted">
+        <text wx:if="{{member}}">会员空间 {{memberSpaceText}}（到期后恢复为基础与邀请空间）</text>
+        <text wx:else>基础 {{baseText}}<text wx:if="{{spaceInvites > 0}}"> + 邀请 {{earnedSpaceText}}</text><text wx:if="{{invited}}"> + 受邀 {{inviteeBonusText}}</text></text>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="between">
+        <text class="heading">邀请好友免费扩容</text>
+        <text class="tag">{{spaceInvites}} / {{maxInvites}} 次</text>
+      </view>
+      <view class="desc muted">
+        每邀请 1 位新用户登录并上传首份资料，双方各得 {{bonusText}} 永久空间，最多奖励 {{maxInvites}} 次（基础加邀请最高 {{maxFreeText}}）。
+      </view>
+      <view class="progress-row muted">
+        <text>已生效 {{inviteDone}} 位</text>
+        <text wx:if="{{invitePendingCount > 0}}"> · 待上传 {{invitePendingCount}} 位</text>
+        <text wx:if="{{spaceCapReached}}"> · 已达空间奖励上限</text>
+      </view>
+      <button class="secondary action-btn" open-type="share" data-invite="1">分享邀请卡片给好友</button>
+      <view class="muted foot-note">好友通过你的卡片首次进入并上传首份资料后生效，已获得的免费空间永久有效。</view>
+    </view>
+
+    <view class="card">
+      <view class="between">
+        <text class="heading">{{member ? '续费年费会员' : '开通年费会员'}}</text>
+        <text wx:if="{{isFirstOffer && !member}}" class="tag">首年优惠</text>
+      </view>
+      <view class="price-row">
+        <text class="price-unit">¥</text>
+        <text class="price-num">{{offerPrice}}</text>
+        <text class="muted price-period"> / 年（{{memberDays}} 天）</text>
+      </view>
+      <view wx:if="{{isFirstOffer && !member}}" class="muted renew-hint">次年续费 ¥{{renewPrice}} / 年，不自动扣费</view>
+      <view class="benefit-list">
+        <view class="benefit row">
+          <image class="icon small-icon" src="/assets/circle-check.svg" aria-hidden="true"/>
+          <text class="fill">云空间升级至 {{memberSpaceText}}，安心存多年病历与报告</text>
+        </view>
+        <view class="benefit row">
+          <image class="icon small-icon" src="/assets/circle-check.svg" aria-hidden="true"/>
+          <text class="fill">有效期 {{memberDays}} 天，续费时长自动顺延</text>
+        </view>
+        <view class="benefit row">
+          <image class="icon small-icon" src="/assets/circle-check.svg" aria-hidden="true"/>
+          <text class="fill">到期后不删资料，原有病历仍可随时查看和导出</text>
+        </view>
+      </view>
+      <button wx:if="{{purchasable}}" class="primary action-btn" bindtap="buy" disabled="{{buying}}">{{buying ? '处理中…' : buyText}}</button>
+      <block wx:else>
+        <button class="primary action-btn" disabled="{{true}}">会员购买即将开放</button>
+        <view class="muted foot-note">暂未开放购买，你可以先通过上方邀请好友免费扩容。</view>
+      </block>
+      <button class="terms link" bindtap="terms">查看会员与到期说明</button>
+    </view>
+  </block>
+</view>

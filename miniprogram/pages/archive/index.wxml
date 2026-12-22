@@ -1,5 +1,8 @@
+<import src="../../components/cloud-entry.wxml"/>
+<block wx:if="{{cloudStep}}"><template is="cloudEntry" data="{{cloudStep, cloudMessage, legacy}}"/></block>
+<block wx:else>
 <view wx:if="{{failed}}" class="page">
-  <view class="notice">未能读取本机档案，请稍后重试。请勿清除本机数据。</view>
+  <view class="notice">未能读取档案，请稍后重试。</view>
   <button class="secondary" bindtap="reload">重新读取</button>
 </view>
 <view wx:else class="page archive">
@@ -105,3 +108,4 @@
     </button>
   </view>
 </view>
+</block>

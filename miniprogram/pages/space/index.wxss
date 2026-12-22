@@ -1,0 +1,43 @@
+.title-row { gap: 14rpx; }
+.retry { padding-left: 20rpx; font-size: 26rpx; }
+.usage-line { margin-top: 24rpx; align-items: baseline; }
+.usage-num { font-size: 42rpx; font-weight: 600; color: #065749; }
+.bar {
+  height: 16rpx;
+  border-radius: 999rpx;
+  background: #e5eeec;
+  overflow: hidden;
+  margin-top: 14rpx;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: #007769;
+  transition: width 200ms ease;
+}
+.bar-over { background: #c56a21; }
+.note { margin-top: 14rpx; }
+.breakdown { margin-top: 12rpx; }
+.inner-notice { margin: 20rpx 0 0; }
+.tip {
+  margin-top: 18rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 18rpx;
+  background: #eef7f5;
+  color: #065749;
+  font-size: 25rpx;
+}
+.desc { margin-top: 16rpx; line-height: 1.65; }
+.progress-row { margin-top: 16rpx; }
+.action-btn { margin-top: 24rpx; }
+.foot-note { margin-top: 14rpx; line-height: 1.6; }
+.price-row { display: flex; align-items: baseline; margin-top: 18rpx; }
+.price-unit { font-size: 32rpx; font-weight: 600; color: #065749; margin-right: 4rpx; }
+.price-num { font-size: 56rpx; font-weight: 700; color: #065749; line-height: 1.1; }
+.price-period { margin-left: 8rpx; }
+.renew-hint { margin-top: 6rpx; }
+.benefit-list { margin-top: 22rpx; }
+.benefit { align-items: flex-start; margin-top: 14rpx; font-size: 26rpx; color: #2b4743; }
+.benefit:first-child { margin-top: 0; }
+.small-icon { width: 32rpx; height: 32rpx; margin-right: 14rpx; margin-top: 4rpx; }
+.terms { margin-top: 20rpx; font-size: 25rpx; padding: 10rpx 0; text-align: center; width: 100%; }

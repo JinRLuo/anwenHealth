@@ -8,10 +8,13 @@
 .section-head { margin: 14rpx 0; }
 .filters { flex-wrap: wrap; margin-bottom: 10rpx; }
 .filters button { color: #627976; background: #fff; border-radius: 22rpx; padding: 18rpx 20rpx; margin: 0 10rpx 14rpx 0; font-size: 26rpx; }
+.filters button.button-hover { background: #edf5f3; color: #163531; opacity: 1; transform: scale(.97); }
 .filters .selected { color: #fff; background: #007769; }
+.filters .selected.button-hover { background: #006156; color: #fff; opacity: 1; transform: scale(.97); }
 .tag { margin-right: 18rpx; }
 .t-purple { color: #7355ad; background: #f1eef8; }
 .t-blue { color: #3266a2; background: #ebf2fa; }
 .t-amber, .pending { color: #886017; background: #fff3df; }
 .flag { color: #995912; }
 .pending { width: 100%; padding: 20rpx; font-size: 26rpx; border-radius: 22rpx; margin-bottom: 18rpx; }
+.pending.button-hover { background: #f7e4c4; color: #886017; opacity: 1; transform: scale(.99); }

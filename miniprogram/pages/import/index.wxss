@@ -1,15 +1,8 @@
-.icon, .file-icon { margin-right: 16rpx; }
+.icon { margin-right: 16rpx; }
 .visit { padding: 22rpx 28rpx; }
+.retry { margin-top: 24rpx; }
 .sources { margin: 24rpx 0 20rpx; }
-.sources button { padding: 24rpx 4rpx; background: #f3f7f6; border-radius: 22rpx; font-size: 27rpx; }
+.sources button { padding: 24rpx 4rpx; background: #e3f3ef; color: #007769; border-radius: 22rpx; font-size: 27rpx; }
+.sources button.button-hover { background: #cde7e0; color: #006156; opacity: 1; transform: scale(.98); }
 .sources button + button { margin-left: 14rpx; }
-.sources .active { color: #007769; background: #e3f3ef; font-weight: 600; box-shadow: inset 0 0 0 2rpx #007769; }
 .sources .icon { margin: 0 auto 12rpx; width: 46rpx; height: 46rpx; }
-.disclosure { margin: 16rpx 0; line-height: 1.7; }
-.agreement { min-height: 88rpx; padding-top: 14rpx; border-top: 1rpx solid #e3ece9; }
-.agreement checkbox { margin-right: 12rpx; }
-.file-icon { width: 78rpx; height: 78rpx; box-sizing: border-box; background: #e3f3ef; border-radius: 22rpx; padding: 18rpx; }
-.replace { padding: 22rpx 0 22rpx 24rpx; }
-.preview { margin-top: 24rpx; width: 100%; background: #f3f7f6; border-radius: 22rpx; padding: 22rpx; font-size: 26rpx; }
-.pdf { margin: 32rpx auto 38rpx; padding: 52rpx 0; width: 140rpx; border-radius: 14rpx; background: white; color: #b63f34; font-size: 34rpx; font-weight: 600; box-shadow: 0 8rpx 24rpx rgba(0, 67, 55, .08); }
-.photo { display: block; width: 100%; height: 396rpx; margin-bottom: 20rpx; }

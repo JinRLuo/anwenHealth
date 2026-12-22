@@ -1,4 +1,5 @@
 const store = require('../../services/store')
+const { onShareAppMessage } = require('../../services/share')
 const { showDetail } = require('../../services/navigation')
 
 function describeDate(visit, doc) {
@@ -10,6 +11,7 @@ function describeDate(visit, doc) {
 }
 
 Page({
+  onShareAppMessage,
   data: { visit: null, filters: [], type: '全部', total: 0, rows: [], pending: 0 },
 
   onLoad({ id }) { this.id = id },
