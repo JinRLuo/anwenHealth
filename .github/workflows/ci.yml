@@ -1,0 +1,169 @@
+name: CI & Server Deploy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: 小程序与服务端测试
+    runs-on: ubuntu-latest
+    outputs:
+      deploy_server: ${{ steps.changes.outputs.deploy_server }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci --prefix server --ignore-scripts
+
+      - name: Run mini program tests
+        run: node --test Tests/miniprogram/*.test.js
+
+      - name: Run server tests
+        run: npm test --prefix server
+
+      - name: Detect server code changes
+        id: changes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "deploy_server=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED=$(git diff --name-only "$BEFORE" "$AFTER")
+          echo "Changed files:"
+          echo "$CHANGED"
+          if echo "$CHANGED" | grep -qE '^(server/([^/]+\.(js|json)|models/)|miniprogram/services/(archive|dates|plans|storage-limits)\.js$)'; then
+            echo "deploy_server=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy_server=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: 自动部署服务端到 aliapp
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.test.outputs.deploy_server == 'true'))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-aliapp
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify deploy secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          for name in DEPLOY_HOST DEPLOY_USER DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then
+              echo "::error::缺少 GitHub Secret: $name，请先在仓库 Settings -> Secrets and variables -> Actions 中配置。"
+              exit 1
+            fi
+          done
+
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Package and deploy to aliapp
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+        run: |
+          tar -czf /tmp/anwen-release.tar.gz \
+            --exclude='server/node_modules' \
+            --exclude='server/data' \
+            --exclude='server/deploy' \
+            --exclude='server/.env*' \
+            --exclude='server/README.md' \
+            server \
+            miniprogram/services/archive.js \
+            miniprogram/services/dates.js \
+            miniprogram/services/plans.js \
+            miniprogram/services/storage-limits.js
+
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/known_hosts \
+            "${DEPLOY_USER}@${DEPLOY_HOST}" '
+            set -euo pipefail
+            BACKUP=$(mktemp -d /tmp/anwen-rollback.XXXXXX)
+            mkdir -p "$BACKUP/server" "$BACKUP/miniprogram/services"
+            cp -a /opt/anwen/server/*.js /opt/anwen/server/package*.json "$BACKUP/server/"
+            cp -a /opt/anwen/miniprogram/services/*.js "$BACKUP/miniprogram/services/"
+            OLD_LOCK=$(sha256sum /opt/anwen/server/package-lock.json | awk "{print \$1}")
+
+            rollback() {
+              echo "::error::部署校验失败，正在自动回滚到上一版本..."
+              cp -a "$BACKUP/server/." /opt/anwen/server/
+              cp -a "$BACKUP/miniprogram/services/." /opt/anwen/miniprogram/services/
+              systemctl restart anwen.service || true
+              journalctl -u anwen.service -n 30 --no-pager || true
+              rm -rf "$BACKUP"
+              exit 1
+            }
+
+            tar --no-overwrite-dir --no-same-owner --no-same-permissions -xzf - -C /opt/anwen
+            chmod 0644 /opt/anwen/server/*.js /opt/anwen/miniprogram/services/*.js
+
+            NEW_LOCK=$(sha256sum /opt/anwen/server/package-lock.json | awk "{print \$1}")
+            if [ "$OLD_LOCK" != "$NEW_LOCK" ] || [ ! -d /opt/anwen/server/node_modules ]; then
+              echo "package-lock.json changed, running npm ci..."
+              PATH="/opt/anwen/runtime/bin:$PATH" npm ci --prefix /opt/anwen/server --omit=dev --ignore-scripts || rollback
+            fi
+
+            systemctl restart anwen.service || rollback
+
+            OK=0
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+              sleep 1
+              API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8787/v1/account || true)
+              UP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8788/v1/upload || true)
+              if systemctl is-active --quiet anwen.service && [ "$API_CODE" = "401" ] && [ "$UP_CODE" = "401" ]; then
+                OK=1
+                break
+              fi
+            done
+            if [ "$OK" != "1" ]; then
+              rollback
+            fi
+
+            rm -rf "$BACKUP"
+            echo "Deploy succeeded (api: 401, upload: 401, service: active)"
+          ' < /tmp/anwen-release.tar.gz
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -rf ~/.ssh/deploy_key /tmp/anwen-release.tar.gz
