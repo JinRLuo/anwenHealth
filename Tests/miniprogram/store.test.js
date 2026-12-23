@@ -84,6 +84,52 @@ test('自动填入的来源标记仅限五个表单字段，重开草稿时保�
   assert.equal(done.typeChosen, undefined)
 })
 
+test('自动新建门诊和资料一次提交，草稿、校验失败、写入失败及重试均不留空就诊', async () => {
+  const { doc } = await store.importFile(source)
+  const input = { id: doc.id, ...reviewed, visitMode: 'auto' }
+  const draft = store.saveDoc({ ...input, status: 'todo' })
+  assert.equal(draft.visitMode, 'auto')
+  assert.equal(draft.visitId, '')
+  assert.throws(() => store.saveDoc({ ...input, title: ' ' }), /请填写/)
+  assert.deepEqual(store.listVisits(), [])
+  const rename = fs.renameSync
+  fs.renameSync = () => { throw new Error('no space left') }
+  assert.throws(() => store.saveDoc(input), /未能写入/)
+  fs.renameSync = rename
+  reload()
+  assert.deepEqual(store.getDoc(doc.id), draft)
+  assert.deepEqual(store.listVisits(), [])
+  const archived = store.saveDoc({ id: doc.id, status: 'ok' })
+  assert.equal(archived.visitMode, undefined)
+  assert.equal(archived.visitId, 'v4')
+  assert.deepEqual(fs.readdirSync(base).sort(), ['d2.pdf', 'index-4.json'])
+  reload()
+  const visit = store.getVisit(archived.visitId)
+  assert.equal(visit.kind, '门诊')
+  assert.equal(visit.start, reviewed.date)
+  assert.equal(visit.org, reviewed.org)
+  assert.equal(visit.dept, reviewed.dept)
+  assert.equal(visit.time, '')
+  assert.equal(store.saveDoc(input).visitId, visit.id)
+  assert.equal(store.listVisits().length, 1)
+})
+
+test('归档时按最新就诊匹配，忽略过时的预选 ID，医院和日期不明确时不新建', async () => {
+  const { doc } = await store.importFile(source)
+  const input = { id: doc.id, ...reviewed, visitMode: 'auto' }
+  store.saveDoc({ ...input, status: 'todo' })
+  const visit = store.saveVisit({ ...stay, kind: '门诊', start: reviewed.date })
+  assert.equal(store.saveDoc({ ...input, visitId: '已过时' }).visitId, visit.id)
+  assert.equal(store.saveDoc({ ...input, visitMode: 'manual', visitId: '' }).visitId, '')
+  reload()
+  assert.equal(store.getDoc(doc.id).visitMode, 'manual')
+  store.saveVisit({ ...stay, kind: '门诊', start: reviewed.date, time: '09:30' })
+  for (const patch of [{}, { org: store.unspecified }, { date: '', dateUnknown: true }]) {
+    assert.equal(store.saveDoc({ ...input, ...patch }).visitId, '')
+  }
+  assert.equal(store.listVisits().length, 2)
+})
+
 test('相机照片按文件头确定类型。未知日期与明确填写的日期互斥', async () => {
   fs.entries.set(source.path, Buffer.from('ffd8ffe012345678', 'hex'))
   const { doc } = await store.importFile({ path: source.path, source: '拍照' })

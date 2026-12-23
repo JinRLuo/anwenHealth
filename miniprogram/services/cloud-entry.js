@@ -31,7 +31,7 @@ const entry = {
   privacy() {
     wx.showModal({
       title: '隐私说明',
-      content: '选中的资料会自动上传并加密存储于个人专属云空间。你可以随时在「最近删除」恢复或永久删除资料。',
+      content: '选中的资料会自动上传并加密存储于个人云空间。仅当你选择 AI 识别时，才会将当前图片发送至第三方 AI 服务，提取文字和资料字段。识别全文不存入档案。你可以直接手填，也可以在「最近删除」恢复或永久删除资料。',
       showCancel: false,
       confirmText: '知道了',
       confirmColor: '#007769'

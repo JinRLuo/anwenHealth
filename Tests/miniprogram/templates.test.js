@@ -42,14 +42,18 @@ test('页面、组件、事件、导航和静态资源引用完整', () => {
   }
 })
 
-test('隐私说明只提示自动上传和资料管理，不展示存储服务商或技术细节', t => {
+const providerNames = /阿里云|通义|千问|百炼|qwen|dashscope/i
+
+test('隐私说明区分档案存储和主动选择的 AI 识别，不展示服务商或技术细节', t => {
   const { entry } = require('../../miniprogram/services/cloud-entry')
   global.wx = { showModal: t.mock.fn() }
   t.after(() => { delete global.wx })
   entry.privacy()
   const { content, showCancel } = wx.showModal.mock.calls[0].arguments[0]
   assert.match(content, /自动上传.*加密存储.*最近删除/)
-  assert.doesNotMatch(content, /阿里云|OSS|私有存储|服务器/)
+  assert.match(content, /仅当你选择 AI 识别.*当前图片.*第三方 AI 服务.*全文不存入档案/)
+  assert.doesNotMatch(content, providerNames)
+  assert.doesNotMatch(content, /OCR|OSS|私有存储|服务器/)
   assert.equal(showCancel, false)
 })
 
@@ -121,18 +125,51 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
     }
     if (name === 'pages/review/index') {
       const review = {
-        ...state, ready: true, imagePath: 'local.png', recognizedText: '仅供对照的样本文字',
+        ...state, ready: true, cloud: true, isImage: true, recognizedText: '仅供对照的样本文字',
         form: { title: '门诊病历', type: '病历', org: '示例医院', dept: '内科', date: '2025-04-09' },
         autoFields: { title: true, type: true, org: true, dept: true, date: true }, autoCount: 5
       }
+      const initial = JSON.stringify(render({ ...state, ready: true, cloud: true, isImage: true }, {}))
+      assert.match(initial, /AI 识别并填入.*点击即同意.*第三方 AI 服务.*全文不存入档案/)
+      const progress = JSON.stringify(render({ ...review, recognizing: true, showText: true }, {}))
+      assert.match(progress, /AI 正在识别并解析资料.*提取医院、科室、日期等信息.*取消识别/)
+      assert.doesNotMatch(progress, /点击即同意|再次使用|识别并填入|重试|仅供对照的样本文字|查看识别结果/)
       const collapsed = JSON.stringify(render(review, {}))
+      assert.match(collapsed, /再次使用 AI 识别/)
+      for (const variant of [{ cloud: false }, { isImage: false }]) {
+        const manual = JSON.stringify(render({ ...review, ...variant }, {}))
+        assert.doesNotMatch(manual, /AI 识别|AI 正在|第三方 AI 服务|取消识别/)
+        assert.doesNotMatch(manual, providerNames)
+      }
       assert.doesNotMatch(collapsed, /checkbox|勾选/)
       assert.match(collapsed, /稍后整理.*确认归档/)
       assert.match(collapsed, /已自动填入 5 项/)
       assert.match(collapsed, /清除自动填入/)
       assert.match(collapsed, /示例医院/)
+      const matched = JSON.stringify(render({
+        ...review, visitMode: 'auto', form: { ...review.form, visitId: 'v1' }, visitText: '示例医院 · 内科'
+      }, {}))
+      assert.match(matched, /已自动匹配.*示例医院 · 内科/)
+      assert.doesNotMatch(matched, /关联到匹配的就诊|手动选择|将新建门诊/)
+      const create = JSON.stringify(render({ ...review, visitMode: 'auto', willCreate: true }, {}))
+      assert.match(create, /将新建门诊.*确认归档时会按资料日期新建门诊并关联/)
+      assert.doesNotMatch(create, /已自动匹配|补全医院/)
       assert.doesNotMatch(collapsed, /仅供对照的样本文字/)
       assert.match(JSON.stringify(render({ ...review, showText: true }, {})), /仅供对照的样本文字/)
+      const org = { key: 'org', name: '医院或机构', value: '示例医院' }
+      const expanded = JSON.stringify(render({ ...review, showText: true, suggestions: [org] }, {}))
+      assert.match(expanded, /医院或机构.*示例医院.*仅供对照的样本文字/)
+      assert.match(collapsed, /仅覆盖识别到的字段/)
+      assert.doesNotMatch(collapsed + expanded, /采用|useField|field-suggestion|仅供对照"/)
+      const retryFailed = JSON.stringify(render({ ...review, ocrError: '识别超时' }, {}))
+      assert.match(retryFailed, /重试 AI 识别.*本次未更新表单.*上次识别结果/)
+      assert.doesNotMatch(initial + progress + collapsed + expanded + retryFailed, providerNames)
+      const missing = JSON.stringify(render({
+        ...review, form: { ...review.form, org: state.unspecified },
+        autoFields: { title: true, type: true, dept: true, date: true }, autoCount: 4, orgMissing: true
+      }, {}))
+      assert.match(missing, /本次未识别到医院或机构/)
+      assert.doesNotMatch(missing, /示例医院/)
     }
     if (name === 'pages/space/index') {
       const free = JSON.stringify(render({ ...state, purchasable: true }, {}))

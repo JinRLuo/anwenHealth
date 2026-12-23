@@ -1,5 +1,5 @@
 const { isDate, today, withinVisit } = require('./dates')
-const { docTypes, unspecified } = require('./store')
+const { docTypes, unspecified, nameKey, planVisit } = require('./archive')
 const { checkUpload } = require('./storage-limits')
 const sources = [
   { id: 'chat', label: '微信聊天', icon: 'messages-square' },
@@ -74,44 +74,48 @@ function visitLabel(visit) {
   const date = visit.kind === '住院'
     ? visit.start + (visit.end ? ' 至 ' + visit.end : ' 至今')
     : [visit.start, visit.time].filter(Boolean).join(' ')
-  return [date, visit.kind, visit.org, visit.dept].join(' · ')
+  return [date, visit.kind, visit.org, visit.dept].filter(Boolean).join(' · ')
 }
 
-function reviewContext(form, visits) {
-  const selected = visits.find(v => v.id === form.visitId)
-  const org = form.org.trim()
-  const knownOrg = org && org !== unspecified
-  const matches = !selected && knownOrg && form.date
-    ? visits.filter(v => v.org === org && withinVisit(v, form.date)) : []
-  const mismatch = selected && ((knownOrg && selected.org !== org) ||
+function visitOptions(visits) {
+  return ['暂不关联', '自动匹配或新建', ...visits.map(visitLabel)]
+}
+
+function reviewContext(form, visits, visitMode = '') {
+  const auto = visitMode === 'auto'
+  const plan = auto || (!form.visitId && !visitMode) ? planVisit(form, visits) : {}
+  const selected = auto ? plan.match : visits.find(v => v.id === form.visitId)
+  const create = auto && plan.create
+  const org = nameKey(form.org)
+  const mismatch = selected && ((org && nameKey(selected.org) !== org) ||
     (form.date && !withinVisit(selected, form.date)))
+  const candidate = !auto && plan.match
   return {
-    visitIndex: selected ? visits.indexOf(selected) + 1 : 0,
-    visitText: selected ? visitLabel(selected) : '暂不关联',
+    visitMode, visitId: selected ? selected.id : '',
+    visitIndex: auto ? 1 : selected ? visits.indexOf(selected) + 2 : 0,
+    visitText: selected || create ? visitLabel(selected || create) : '暂不关联',
+    willCreate: !!create,
     mismatch: !!mismatch,
-    candidate: matches.length === 1 ? visitLabel(matches[0]) : '',
-    candidateId: matches.length === 1 ? matches[0].id : '',
-    multiple: matches.length > 1
+    candidate: candidate ? visitLabel(candidate) : '',
+    candidateId: candidate ? candidate.id : '',
+    multiple: !!plan.multiple
   }
 }
 
-// 自动填入和手动采用共用同一组校验。只允许表单的五个字段，不能改变就诊归属。
-function suggestions(fields, form, typeChosen) {
+// 只接受五个资料字段。就诊 ID 由档案匹配或用户指定，不接受模型返回的 ID。
+function suggestions(fields) {
   const names = { title: '资料名称', type: '资料类型', date: '资料日期', org: '医院或机构', dept: '科室或检查名' }
   const items = []
   for (const key of Object.keys(names)) {
     const value = typeof fields[key] === 'string' ? fields[key].trim() : ''
-    if (!value || value.length > 100) continue
+    if (!value || value === unspecified || value.length > 100) continue
     if (key === 'date' && (!isDate(value) || value > today())) continue
     if (key === 'type' && !docTypes.includes(value)) continue
-    const same = value === form[key]
-    const available = key === 'type' ? !typeChosen && form.type === '其他'
-      : !form[key] && !(key === 'date' && form.dateUnknown)
-    items.push({ key, name: names[key], value, fillable: !same && available, same })
+    items.push({ key, name: names[key], value })
   }
   return items
 }
 
 module.exports = {
-  sources, choose, preview, visitLabel, docTypes, unspecified, reviewContext, suggestions
+  sources, choose, preview, visitLabel, visitOptions, docTypes, unspecified, reviewContext, suggestions
 }

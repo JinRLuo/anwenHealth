@@ -1,6 +1,6 @@
 # 健康档案管家 · 云端部署
 
-本版面向微信小程序。高带宽服务器承接业务请求，应用服务器 ECS 运行两个独立的 HTTP 监听端口、SQLite 和 OCR。只有应用服务器需要访问 OSS。代码不自动配置 DNS、证书、微信后台或阿里云资源。
+本版面向微信小程序。高带宽服务器承接业务请求，应用服务器 ECS 运行两个独立的 HTTP 监听端口和 SQLite，按需调用阿里云百炼识别图片。只有应用服务器需要访问 OSS。代码不自动配置 DNS、证书、微信后台或阿里云资源。
 
 ## 入口和流量
 
@@ -13,7 +13,7 @@
 1. 上传域名直连应用服务器，避免 CDN 或高带宽代理。两个公网域名各配置匹配的受信任证书，使用 HTTPS 443。小程序地址在 [remote.js](../miniprogram/services/remote.js)。
 2. 当前两台 ECS 使用已有的 TCP 转发。`alifrp` 的 Nginx stream 在 VPC 内向应用服的 18080 / 18444 转发带 PROXY 协议的 HTTP / TLS。高带宽节点不保存私钥，不在该节点安装第二套 HTTP 站点。应用服务器 `aliapp` 上的 [ACME 配置](deploy/aliapp-acme.conf) 和 [TLS 配置](deploy/aliapp-tls.conf) 将业务域名仅绑定到高带宽转发端口，将上传域名仅绑定到直连端口。两份配置作为独立文件放在 `/etc/nginx/conf.d/`。内网 IP 必须和实际网卡一致，变更实例时同步核对。内部转发端口只允许来自高带宽服务器的连接。
 3. 部署顺序为先安装 ACME 配置、`nginx -t` 和平滑重载，再用现有 Certbot webroot `/var/lib/anwen-acme` 申请同时覆盖两个域名的证书，证书名为 `anwen-api.piuiq.com`。之后启用 TLS 配置并再次检查、重载。保留 `certbot-renew.timer` 和校验后重载 Nginx 的续期钩子。`application.conf` 和 `edge.conf` 仅适用于另建加密隧道、两个节点分别终止 TLS 的环境，不与当前配置混装。
-4. 原件上传和迁移走应用服，原件预览下载仍走高带宽服务器，会产生下行流量。只有点击预览才下载，不在列表中预取。OCR 经业务入口只传资料 ID 和识别文字。代理不要缓存响应、记录请求体、Authorization、登录参数或识别全文。
+4. 原件上传和迁移走应用服，原件预览下载仍走高带宽服务器，会产生下行流量。只有点击预览才下载，不在列表中预取。小程序通过业务入口提交资料 ID 和识别服务标记，接收识别全文及建议字段。代理不要缓存响应、记录请求体、Authorization、登录参数或识别全文。
 
 ## 微信体验版连接检查
 
@@ -35,11 +35,17 @@ ssh -T aliapp '/opt/anwen/runtime/bin/node --env-file=/etc/anwen/archive.env -' 
 
 当前部署在 `aliapp` 上，绑定的 RAM 角色名为 `ECS`。自定义策略 `AnwenHealthOSSStorage` 合并了 [原件策略](deploy/oss-policy.json) 和 [备份策略](deploy/backup-policy.json) 的两条授权。该角色可读、写、删除 `originals/v1/` 下的对象，只能向 `backups/v1/` 写入，不能列举 Bucket。高带宽服务器 `alifrp` 不使用此角色。迁移实例时核对角色绑定和两条资源路径，无需另行配置常驻 AccessKey。
 
-1. 使用 Linux、Node.js 24 和非特权账号 `anwen`。部署目录示例为 `/opt/anwen`。systemd 单元使用独立的 `/opt/anwen/runtime/bin/node`，部署 Node 官方 Linux 发行包时先校验对应版本的 SHA-256 清单，确保 bin 目录加入安装依赖时的 PATH。保留 `server/`、`miniprogram/services/archive.js`、`miniprogram/services/dates.js`、`miniprogram/services/plans.js`、`miniprogram/services/storage-limits.js` 的相对位置和 `server/models/` 中两个相对符号链接。不要打包本机 node_modules、.env 或 data。创建只允许服务账号访问的持久目录 `/opt/anwen/server/data`。不要用空目录覆盖现有数据库。
+1. 使用 Linux、Node.js 24 和非特权账号 `anwen`。部署目录示例为 `/opt/anwen`。systemd 单元使用独立的 `/opt/anwen/runtime/bin/node`，部署 Node 官方 Linux 发行包时先校验对应版本的 SHA-256 清单，确保 bin 目录加入安装依赖时的 PATH。保留 `server/`、`miniprogram/services/archive.js`、`miniprogram/services/dates.js`、`miniprogram/services/plans.js`、`miniprogram/services/storage-limits.js` 的相对位置。不要打包本机 node_modules、.env 或 data。创建只允许服务账号访问的持久目录 `/opt/anwen/server/data`。不要用空目录覆盖现有数据库。
 2. 在同地域可达 OSS 内网的 ECS 上绑定 RAM 角色，允许实例访问 IMDSv2。给角色授予 [原件策略](deploy/oss-policy.json)，仅限 `anwen-health/originals/v1/`。保持 Bucket 私有并阻止公共访问。可参考[为 ECS 授予实例 RAM 角色](https://help.aliyun.com/zh/ecs/user-guide/attach-an-instance-ram-role-to-an-ecs-instance)，创建信任云服务器 ECS 的角色并授予自定义权限策略。SDK 使用临时凭证、HTTPS 和 V4 签名，区域 Endpoint 不带 Bucket 前缀。参见[阿里云实例角色说明](https://help.aliyun.com/zh/sdk/developer-reference/v2-manage-node-js-access-credentials)和 [OSS SDK 配置](https://help.aliyun.com/zh/oss/initialization-10)。
 3. 在 `server/` 执行 `npm ci --omit=dev --ignore-scripts`。以 [.env.example](.env.example) 为模板，将生产配置放到 `/etc/anwen/archive.env`，仅 root 可读。核对正式 AppID，填写微信 AppSecret。用 `openssl rand -hex 32` 独立生成一次 ARCHIVE_KEY，安全地单独备份。**密钥丢失后无法读取档案和原件。** 不要把任何密钥发到聊天、前端或提交到仓库。
 4. 使用 [anwen.service](deploy/anwen.service)，核对 Node 路径，安装至 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now anwen.service`。生产用 `STORAGE=oss`。单机开发可在独立目录设 `STORAGE=disk`、复制模板为 `server/.env` 并运行 `npm start`，仍需要微信登录配置。启动时校验密钥、存储类型和 AppID，不会自动切换后端。实例角色凭证在首次使用 OSS 时按需获取，暂未绑定时仍可操作就诊记录，原件操作会失败，绑定后下次请求会重新尝试。
 5. 先用虚构样本验收，确认小程序用户隐私保护指引、授权流程、删除和备份保留策略后再开放真实资料。当前实现按一个应用进程、一个持久 SQLite 数据库设计。共享应用服务器上 systemd 内存上限为 768 MiB，上传与原件下载各限两个并发。不要用多个各有本地数据库的容器分别承接两个端口。
+
+## 配置图片识别
+
+- 将北京地域的百炼密钥写入服务端环境变量 `DASHSCOPE_API_KEY`。开发环境使用 `server/.env`，生产环境使用 `/etc/anwen/archive.env`，修改后重启服务。部署包不包含本机配置。密钥留空时识别返回 503，原件上传、预览和手工整理仍然可用。
+- 应用服务器需能通过 HTTPS 访问 `dashscope.aliyuncs.com`。使用 [Qwen-OCR 的 OpenAI 兼容接口](https://help.aliyun.com/zh/model-studio/qwen-vl-ocr)，单次请求发送图片的 Base64 数据及固定提取指令，不发送文件名、账号、就诊信息或 OSS 链接。图片本身可能含有个人健康信息。大图如遇百炼输入限制，可改用较小的图片或手填。
+- 先部署服务端，再发布带有识别提示的小程序。新版核对页只在用户点击后发出 `POST /v1/ocr/:id?provider=qwen`。旧客户端缺少该标记，服务端会提示更新，避免在未告知时把原件发往百炼。新客户端访问旧服务端时不重试旧接口。
 
 ## 数据生命周期
 
@@ -49,7 +55,7 @@ ssh -T aliapp '/opt/anwen/runtime/bin/node --env-file=/etc/anwen/archive.env -' 
 - [上传上限](../miniprogram/services/storage-limits.js)按原件大小计算，单文件最多 10 MiB，每个微信账号默认 500 MiB（邀请扩容最高 2.5 GiB，受邀另含 200 MiB，会员 20 GiB）、5000 个对象。包含已归档、待整理、最近删除和暂存原件。清理任务成功删除对象后释放空间。已有文件及会员到期后超额原件仍可读取，超额时不能新增。上传入口为 multipart 表单额外预留 64 KiB，不计入原件大小。邀请与虚拟支付会员配置见 [membership.md](../docs/miniprogram/membership.md)。
 - 索引及业务请求体上限各 4 MiB。首次整批迁移最多 2000 条就诊与资料合计记录，须在首份上传凭据过期前完成。只对从未写入的云端档案开放，迁移覆盖待整理和回收站，逐份检查格式、大小。全部成功后才提交索引。旧目录只读，迁移后不会随云端删除而清除。
 - 每分钟尝试清理未确认且过期的上传、重复上传和已永久删除的原件。失败保留待清理记录并重试。最近删除中的资料不会自动清空。启用 OSS 版本控制或保留策略前请重新核对删除行为。
-- OCR 在 ECS 进程中使用随包中英文模型，当前支持 JPG、PNG，图片最多 2400 万像素，识别进程限时 25 秒，单次运行一个任务。OCR 全文不落库，字段建议可存入待核对草稿，最终归档需人工确认。PDF 可预览并手工整理。识别失败不影响原件保存。
+- 图片识别仅支持 JPG、PNG，最多 2400 万像素。服务端一次处理一张图片，调用 `qwen3.5-ocr` 限时 50 秒，客户端断开时中止请求。模型返回全文和资料名称、类型、日期、医院、科室建议。应用只校验返回格式和字段值，不在本地识别或从全文推断字段。全文不落库，建议可存入待核对草稿，最终归档需人工确认。PDF 可预览并手工整理。识别失败不影响原件保存。
 
 ## 备份与恢复
 
@@ -65,7 +71,7 @@ ssh -T aliapp '/opt/anwen/runtime/bin/node --env-file=/etc/anwen/archive.env -' 
 
 ## 验收
 
-从仓库根目录运行下列测试。仅监听本机临时端口，模拟微信身份和 OSS，真实运行 SQLite、加密、HTTP 上传和中文 OCR。
+从仓库根目录运行下列测试。仅监听本机临时端口，模拟微信身份、OSS 和百炼，真实运行 SQLite、加密及 HTTP 上传。自动化测试不需要百炼密钥。
 
 ```sh
 npm ci --prefix server --ignore-scripts
@@ -73,7 +79,9 @@ node --test Tests/miniprogram/*.test.js
 npm test --prefix server
 ```
 
-在应用服务器的项目根目录放置测试用的公开封面 `miniprogram/assets/share-card.jpg` 后，可以执行以下检查。它会真实调用 OCR 并在私有 Bucket 中写入、读回、校验和删除一份加密的测试图片，不使用正式档案数据或密钥。
+配置好本机 `server/.env` 后，可在仓库根目录执行 `npm run check:ocr --prefix server`。这会将公开封面 `miniprogram/assets/share-card.jpg` 发送给百炼一次，检查中文识别结果，不使用用户档案。
+
+在应用服务器的项目根目录放置同一张公开封面后，可单独检查 OSS。以下命令会在私有 Bucket 中写入、读回、校验和删除一份加密的测试图片，无需百炼密钥。
 
 ```sh
 cd /opt/anwen

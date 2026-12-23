@@ -4,13 +4,9 @@ const { randomBytes } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { ossClient, ossStorage, vault } = require('./storage')
-const { recognize } = require('./ocr')
 
 async function main() {
   const sample = readFileSync(join(__dirname, '../miniprogram/assets/share-card.jpg'))
-  const text = await recognize(sample)
-  if (!text.replace(/\s/g, '').includes('健康档案管家')) throw new Error('OCR failed')
-  console.log('中文 OCR 通过')
   const client = await ossClient(process.env.OSS_ROLE_NAME || undefined)
   console.log('ECS 实例角色授权成功')
   const storage = ossStorage(client)

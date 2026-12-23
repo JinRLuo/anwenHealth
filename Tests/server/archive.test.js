@@ -7,7 +7,6 @@ const { randomBytes } = require('node:crypto')
 const { DatabaseSync } = require('node:sqlite')
 const { repository } = require('../../server/repository')
 const { diskStorage, ossStorage, ossOptions, vault } = require('../../server/storage')
-const { recognize } = require('../../server/ocr')
 const { pdf, source } = require('../miniprogram/fake-files')
 
 function setup(t) {
@@ -155,12 +154,6 @@ test('OSS 使用广州内网和无业务信息的对象名，上传失败不会�
   assert.match(name, /^originals\/v1\/[a-f0-9]{64}$/)
   assert.ok(!bytes.includes(pdf))
   assert.deepEqual(repo.snapshot(owner).docs, [])
-})
-
-test('真实离线中文 OCR 读取项目公开分享封面，损坏图片可安全失败', async () => {
-  const bytes = fs.readFileSync(join(__dirname, '../../miniprogram/assets/share-card.jpg'))
-  assert.match((await recognize(bytes)).replace(/\s/g, ''), /健康档案管家/)
-  await assert.rejects(recognize(Buffer.from('broken')), /手动填写/)
 })
 
 test('在线备份能恢复已提交的档案，登录会话不随备份恢复', async t => {

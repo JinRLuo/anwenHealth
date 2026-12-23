@@ -2,7 +2,6 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const intake = require('../../miniprogram/services/intake')
 const store = require('../../miniprogram/services/store')
-const ocr = require('../../miniprogram/services/ocr')
 
 const visit = {
   id: 'v1', kind: '住院', start: '2026-11-26', end: '2026-12-02', org: '示例医院', dept: '消化内科'
@@ -36,7 +35,7 @@ function mount(name, params = {}) {
 
 const event = (dataset = {}, value) => ({ currentTarget: { dataset }, detail: { value } })
 test.beforeEach(() => {
-  global.wx = { setNavigationBarTitle() {}, showToast() {} }
+  global.wx = { setNavigationBarTitle() {}, showToast() {}, showLoading() {}, hideLoading() {} }
   global.getCurrentPages = () => [{ route: 'pages/home/index' }, { route: 'pages/import/index' }]
 })
 test.afterEach(() => {
@@ -192,7 +191,7 @@ test('失败后取消重选不会上传旧文件，改选照片只上传新文�
   assert.equal(wx.redirectTo.mock.callCount(), 0)
 })
 
-test('住院期间只有一条匹配才给出候选，跨院、出院后与多次就诊需人工确认', () => {
+test('未识别时仍可手动关联，跨院、出院后有提醒', () => {
   const form = { org: visit.org, date: '2026-12-01' }
   const unique = intake.reviewContext(form, [visit])
   assert.equal(unique.candidateId, visit.id)
@@ -203,31 +202,35 @@ test('住院期间只有一条匹配才给出候选，跨院、出院后与多�
   for (const change of [{ org: '另一家医院' }, { date: '2026-12-04' }]) {
     const linked = intake.reviewContext({ ...form, visitId: visit.id, ...change }, [visit])
     assert.equal(linked.mismatch, true)
-    assert.equal(linked.visitIndex, 1)
+    assert.equal(intake.visitOptions([visit])[linked.visitIndex], intake.visitLabel(visit))
   }
 })
 
-function review(t, doc) {
+function review(t, doc, visits = [visit]) {
+  store.cloud = true
+  store.recognize = t.mock.fn()
+  t.after(() => { delete store.cloud; delete store.recognize })
   t.mock.method(store, 'getDoc', () => doc)
-  t.mock.method(store, 'pathFor', () => 'wxfile://usr/test.png')
-  t.mock.method(store, 'listVisits', () => [visit])
+  t.mock.method(store, 'pathFor', () => '')
+  t.mock.method(store, 'listVisits', () => visits)
   return mount('review', { id: doc.id })
 }
 
-test('OCR 自动补空，不自动归档，保留已填和明确未注明的值，草稿不含识别全文', async t => {
+test('识别直接覆盖手填值与未注明的日期，不自动归档，草稿不含识别全文', async t => {
   const saved = t.mock.method(store, 'saveDoc', input => input)
   const page = review(t, draft)
   const fields = { org: visit.org, title: '识别标题', type: '检查', date: '2026-12-01' }
-  t.mock.method(ocr, 'recognize', async () => ({ text: '识别样本', fields }))
+  store.recognize.mock.mockImplementation(async () => ({ text: '识别样本', fields }))
   page.input(event({ key: 'title' }, '手填标题'))
   page.toggleUnknown(event({ key: 'date' }))
   await page.recognize()
-  assert.deepEqual(page.data.autoFields, { type: true, org: true })
+  assert.deepEqual(page.data.autoFields, { title: true, type: true, date: true, org: true })
   assert.equal(page.data.form.type, '检查')
   assert.equal(page.data.typeIndex, intake.docTypes.indexOf('检查'))
   assert.equal(page.data.showText, false)
-  const suggestions = page.data.suggestions
-  for (const key of ['title', 'date']) assert.equal(suggestions.find(x => x.key === key).fillable, false)
+  assert.equal(page.data.form.title, fields.title)
+  assert.equal(page.data.form.date, fields.date)
+  assert.equal(page.data.form.dateUnknown, false)
   assert.equal(saved.mock.callCount(), 0)
   assert.equal(page.data.form.org, visit.org)
   page.onHide()
@@ -235,23 +238,25 @@ test('OCR 自动补空，不自动归档，保留已填和明确未注明的值�
   assert.equal(saved.mock.callCount(), 1)
   const input = saved.mock.calls[0].arguments[0]
   assert.equal(input.status, 'todo')
-  assert.equal(input.title, '手填标题')
-  assert.equal(input.dateUnknown, true)
-  assert.deepEqual(input.autoKeys, ['type', 'org'])
+  assert.equal(input.title, fields.title)
+  assert.equal(input.dateUnknown, false)
+  assert.deepEqual(input.autoKeys, ['title', 'type', 'date', 'org'])
   assert.ok(!JSON.stringify(input).includes('识别样本'))
 })
 
-test('单段 OCR 直接填入五项并刷新就诊建议，清除自动值时保留人工修正', async t => {
+test('云端 OCR 返回五项后直接选中住院，清除自动值时取消匹配并保留人工修正', async t => {
   const page = review(t, draft)
-  const text = '示例医院 检 验 报 告 单姓 名：样例 科 室：消化内科年 龄：22 报 告 时 间：2026-12-01 10:10 打印时间：2026-12-03'
-  t.mock.method(ocr, 'recognize', async () => ({ text, fields: ocr.suggest(text) }))
+  const fields = { title: '检验报告单', org: visit.org, dept: visit.dept, type: '检验', date: '2026-12-01' }
+  store.recognize.mock.mockImplementation(async () => ({ text: '仅供核对的文字', fields }))
   await page.recognize()
   assert.deepEqual(page.data.form, {
     title: '检验报告单', org: visit.org, dept: visit.dept, type: '检验',
-    date: '2026-12-01', dateUnknown: false, visitId: ''
+    date: '2026-12-01', dateUnknown: false, visitId: visit.id
   })
   assert.equal(page.data.autoCount, 5)
-  assert.equal(page.data.candidateId, visit.id)
+  assert.equal(page.data.visitMode, 'auto')
+  assert.equal(page.data.visitText, intake.visitLabel(visit))
+  assert.equal(page.data.candidateId, '')
   assert.equal(page.data.showText, false)
   page.input(event({ key: 'dept' }, '人工修正'))
   assert.equal(page.data.autoCount, 4)
@@ -260,90 +265,243 @@ test('单段 OCR 直接填入五项并刷新就诊建议，清除自动值时保
   assert.equal(page.data.form.dept, '人工修正')
   assert.equal(page.data.form.type, '其他')
   assert.equal(page.data.form.org, '')
-  assert.equal(page.data.candidateId, '')
-  assert.equal(page.data.suggestions.find(x => x.key === 'type').fillable, true)
+  assert.equal(page.data.form.visitId, '')
+  assert.equal(page.data.willCreate, false)
   await page.recognize()
   assert.equal(page.data.form.type, '检验')
-  assert.equal(page.data.form.dept, '人工修正')
+  assert.equal(page.data.form.dept, visit.dept)
+  assert.equal(page.data.form.visitId, visit.id)
+  assert.equal(page.data.autoCount, 5)
 })
 
-test('重试不替换已有值，手选其他和未注明优先，拒绝无效值及就诊 ID', async t => {
+test('重新识别覆盖旧自动值、手选其他和未注明，拒绝无效值及就诊 ID', async t => {
   const page = review(t, draft)
   page.selectType(event({}, intake.docTypes.indexOf('其他')))
   page.toggleUnknown(event({ key: 'org' }))
   const fields = { type: '检验', org: visit.org, date: '2999-12-31', visitId: visit.id, title: '原始标题', dept: '字'.repeat(101) }
-  t.mock.method(ocr, 'recognize', async () => ({ text: '样本', fields }))
+  store.recognize.mock.mockImplementation(async () => ({ text: '样本', fields }))
   await page.recognize()
   fields.title = '新标题'
   await page.recognize()
-  assert.deepEqual(page.data.autoFields, { title: true })
-  assert.equal(page.data.form.title, '原始标题')
-  assert.equal(page.data.form.type, '其他')
-  assert.equal(page.data.form.org, intake.unspecified)
+  assert.deepEqual(page.data.autoFields, { title: true, type: true, org: true })
+  assert.equal(page.data.form.title, '新标题')
+  assert.equal(page.data.form.type, '检验')
+  assert.equal(page.data.form.org, visit.org)
+  assert.equal(page.data.form.dept, '')
   assert.equal(page.data.form.visitId, '')
   assert.equal(page.data.form.date, '')
 })
 
-test('草稿恢复自动值标记和手选其他，修改已归档资料时不自动补写', async t => {
-  const doc = { ...draft, org: visit.org, typeChosen: true, autoKeys: ['org'] }
-  const page = review(t, doc)
-  t.mock.method(ocr, 'recognize', async () => ({ text: '样例', fields: { type: '病历', dept: visit.dept } }))
-  assert.equal(page.data.autoCount, 1)
+test('识别到医院后保留另外四项并自动关联，草稿保留自动模式', async t => {
+  const fields = { title: '门诊病历', type: '病历', date: '2026-12-01', org: visit.org, dept: visit.dept }
+  const autoKeys = ['title', 'type', 'date', 'dept']
+  const page = review(t, { ...draft, ...fields, org: intake.unspecified, autoKeys })
+  const saved = t.mock.method(store, 'saveDoc', input => input)
+  store.recognize.mock.mockImplementation(async () => ({ text: '示例全文', fields }))
   await page.recognize()
-  assert.equal(page.data.form.type, '其他')
-  assert.equal(page.data.autoCount, 2)
-  doc.status = 'ok'
-  const editing = mount('review', { id: doc.id })
-  await editing.recognize()
-  assert.equal(editing.data.autoCount, 0)
-  assert.equal(editing.data.form.dept, '')
-  assert.equal(editing.dirty, undefined)
+  assert.equal(page.data.showText, false)
+  assert.equal(page.data.autoCount, 5)
+  assert.equal(page.data.autoFields.org, true)
+  assert.equal(page.data.orgMissing, false)
+  assert.equal(store.recognize.mock.callCount(), 1)
+  assert.deepEqual(page.data.form, { ...fields, dateUnknown: false, visitId: visit.id })
+  await page.saveDraft()
+  const savedDoc = saved.mock.calls[0].arguments[0]
+  assert.equal(savedDoc.org, visit.org)
+  assert.equal(savedDoc.visitMode, 'auto')
+  assert.equal(savedDoc.visitId, visit.id)
+  assert.deepEqual(savedDoc.autoKeys, [...autoKeys, 'org'])
 })
 
-test('取消或切到后台立即解除识别状态，旧回调不会覆盖重试结果或手填字段', async t => {
+test('机构确实缺失时不显示上次建议，缺失或无效的新值不会清空已填字段', async t => {
+  const page = review(t, { ...draft, org: intake.unspecified, dept: '上次科室', autoKeys: ['dept'] })
+  const fields = { org: visit.org, title: '门诊病历' }
+  store.recognize.mock.mockImplementation(async () => ({ text: '样例', fields }))
+  await page.recognize()
+  assert.equal(page.data.form.org, visit.org)
+  delete fields.org
+  fields.dept = intake.unspecified
+  await page.recognize()
+  assert.equal(page.data.orgMissing, true)
+  assert.equal(page.data.suggestions.some(item => item.key === 'org'), false)
+  assert.equal(page.data.form.org, visit.org)
+  assert.equal(page.data.form.dept, '上次科室')
+})
+
+test('草稿重新识别覆盖医院、类型、科室和日期，匹配变为新建预览', async t => {
+  const saved = t.mock.method(store, 'saveDoc', input => input)
+  const create = t.mock.method(store, 'saveVisit', () => {})
+  wx.redirectTo = t.mock.fn()
+  const page = review(t, {
+    ...draft, type: '检查', org: '旧医院', dateUnknown: true, dept: '手填科室', autoKeys: ['type', 'org']
+  })
+  const fields = { title: '病历', type: '病历', org: visit.org, dept: visit.dept, date: '2026-12-01' }
+  store.recognize.mock.mockImplementation(async () => ({ text: '样例', fields }))
+  await page.recognize()
+  assert.equal(page.data.form.org, visit.org)
+  assert.equal(page.data.typeIndex, intake.docTypes.indexOf('病历'))
+  assert.equal(page.data.form.dept, visit.dept)
+  assert.equal(page.data.form.dateUnknown, false)
+  assert.equal(page.data.form.date, '2026-12-01')
+  assert.equal(page.data.form.visitId, visit.id)
+  fields.date = '2026-11-01'
+  await page.recognize()
+  assert.equal(page.data.form.date, '2026-11-01')
+  assert.equal(page.data.form.visitId, '')
+  assert.equal(page.data.willCreate, true)
+  assert.match(page.data.visitText, /2026-11-01.*门诊.*示例医院.*消化内科/)
+  assert.equal(saved.mock.callCount(), 0)
+  await Promise.all([page.finish(), page.finish()])
+  assert.equal(saved.mock.callCount(), 1)
+  assert.equal(create.mock.callCount(), 0)
+  assert.deepEqual(saved.mock.calls[0].arguments[0], {
+    id: draft.id, ...page.data.form, visitMode: 'auto', status: 'ok'
+  })
+})
+
+test('同院同日按科室区分，人工修正实时重算，同科多次不猜测或重复新建', async t => {
+  const fields = { org: '示例 医院', date: '2026-12-01', dept: '消化 内科', title: '检查报告' }
+  const outpatient = { id: 'v2', start: fields.date, org: visit.org, dept: '眼科', kind: '门诊' }
+  const visits = [outpatient, { ...outpatient, id: 'v3' }, visit, { ...outpatient, id: 'v4', dept: '外科' }]
+  const page = review(t, draft, visits)
+  store.recognize.mock.mockImplementation(async () => ({ text: '报告', fields }))
+  await page.recognize()
+  assert.equal(page.data.form.visitId, visit.id)
+  assert.equal(page.data.mismatch, false)
+  page.input(event({ key: 'dept' }, '外科'))
+  assert.equal(page.data.form.visitId, 'v4')
+  page.input(event({ key: 'dept' }, '眼科'))
+  assert.equal(page.data.multiple, true)
+  assert.equal(page.data.form.visitId, '')
+  assert.equal(page.data.willCreate, false)
+  page.input(event({ key: 'org' }, '示例医院（南院）'))
+  assert.equal(page.data.willCreate, true)
+  page.toggleUnknown(event({ key: 'date' }))
+  assert.equal(page.data.willCreate, false)
+  assert.equal(page.data.form.visitId, '')
+})
+
+test('识别值与已有表单一致也自动关联，改选、暂不关联、恢复自动均可生效', async t => {
+  const fields = { org: visit.org, date: visit.end, dept: visit.dept, title: '检查报告' }
+  const other = { ...visit, id: 'v2', org: '另一家医院' }
+  const page = review(t, { ...draft, ...fields }, [visit, other])
+  const saved = t.mock.method(store, 'saveDoc', input => input)
+  store.recognize.mock.mockImplementation(async () => ({ text: '报告', fields }))
+  await page.recognize()
+  assert.equal(page.data.autoCount, 0)
+  assert.equal(page.data.form.visitId, visit.id)
+  page.selectVisit(event({}, page.data.visitOptions.indexOf(intake.visitLabel(other))))
+  fields.dept = '检查名'
+  await page.recognize()
+  assert.equal(page.data.form.visitId, other.id)
+  assert.equal(page.data.mismatch, true)
+  page.selectVisit(event({}, 0))
+  await page.recognize()
+  await page.saveDraft()
+  const savedDoc = saved.mock.calls[0].arguments[0]
+  assert.equal(savedDoc.visitId, '')
+  assert.equal(savedDoc.visitMode, 'manual')
+  store.getDoc.mock.mockImplementation(() => ({ ...draft, ...savedDoc }))
+  const reopened = mount('review', { id: draft.id })
+  await reopened.recognize()
+  assert.equal(reopened.data.form.visitId, '')
+  assert.equal(reopened.data.willCreate, false)
+  reopened.selectVisit(event({}, reopened.data.visitOptions.indexOf('自动匹配或新建')))
+  assert.equal(reopened.data.form.visitId, visit.id)
+})
+
+test('从就诊导入后识别到其他医院仍保留原归属，自动匹配的草稿重开则可以改挂', async t => {
+  const fields = { org: '另一家医院', date: visit.start, dept: visit.dept, title: '病历' }
+  const other = { ...visit, id: 'v2', org: fields.org }
+  const doc = { ...draft, visitId: visit.id }
+  const page = review(t, doc, [visit, other])
+  store.recognize.mock.mockImplementation(async () => ({ text: '病历', fields }))
+  await page.recognize()
+  assert.equal(page.data.form.visitId, visit.id)
+  assert.equal(page.data.mismatch, true)
+  store.getDoc.mock.mockImplementation(() => ({ ...doc, ...fields, visitMode: 'auto' }))
+  const reopened = mount('review', { id: draft.id })
+  assert.equal(reopened.data.form.visitId, other.id)
+  reopened.selectDate(event({}, '2026-12-03'))
+  assert.equal(reopened.data.form.visitId, '')
+  assert.equal(reopened.data.willCreate, true)
+})
+
+test('无有效结果时保留手填内容、未注明状态和就诊归属', async t => {
+  const page = review(t, { ...draft, title: '已有标题', org: '手填医院', type: '病历', dept: '内科', dateUnknown: true, visitId: visit.id })
+  const before = { ...page.data.form }
+  const fields = { title: '  ', type: '无效类型', date: '2025-02-29', org: '', dept: null, visitId: 'v4', dateUnknown: false }
+  store.recognize.mock.mockImplementation(async () => ({ text: '样例', fields }))
+  await page.recognize()
+  assert.deepEqual(page.data.form, before)
+  assert.equal(page.data.suggestions.length, 0)
+  assert.equal(page.data.autoCount, 0)
+  assert.equal(page.dirty, undefined)
+})
+
+test('编辑已归档资料时直接覆盖表单，未保存退出不改动档案', async t => {
+  const doc = { ...draft, status: 'ok', title: '旧标题', org: visit.org, typeChosen: true, dept: '旧科室', dateUnknown: true, visitId: visit.id }
+  const saved = t.mock.method(store, 'saveDoc', input => input)
+  const page = review(t, doc)
+  const fields = { type: '病历', org: visit.org, dept: visit.dept, visitId: 'v2' }
+  store.recognize.mock.mockImplementation(async () => ({ text: '样例', fields }))
+  await page.recognize()
+  assert.equal(page.data.form.type, '病历')
+  assert.equal(page.data.form.dept, visit.dept)
+  assert.equal(page.data.form.title, '旧标题')
+  assert.equal(page.data.form.dateUnknown, true)
+  assert.equal(page.data.form.visitId, visit.id)
+  assert.deepEqual(page.data.autoFields, { type: true, dept: true })
+  page.onHide()
+  page.onUnload()
+  assert.equal(saved.mock.callCount(), 0)
+  assert.equal(doc.dept, '旧科室')
+})
+
+test('取消或切到后台立即解除识别状态，只有最新未取消的结果能覆盖表单', async t => {
   const page = review(t, draft)
   const jobs = []
-  const cancel = t.mock.method(ocr, 'cancel', () => {})
-  t.mock.method(ocr, 'recognize', (path, page, progress) => new Promise(resolve => {
-    jobs.push({ progress, resolve })
+  const abort = t.mock.fn()
+  store.recognize.mock.mockImplementation((id, job) => new Promise(resolve => {
+    assert.equal(id, draft.id)
+    job.task = { abort }
+    jobs.push({ job, resolve })
   }))
   const first = page.recognize()
-  jobs[0].progress('启动微信识别')
-  assert.equal(page.data.ocrStage, '启动微信识别')
+  assert.equal(page.data.recognizing, true)
   page.cancelRecognition()
+  assert.equal(jobs[0].job.cancelled, true)
   assert.equal(page.data.recognizing, false)
   const retry = page.recognize()
-  jobs[1].progress('识别文字')
-  jobs[0].progress('处理图片')
   jobs[0].resolve({ text: '旧结果', fields: {} })
   await first
   assert.equal(page.data.recognizing, true)
-  assert.equal(page.data.ocrStage, '识别文字')
   assert.equal(page.data.recognizedText, '')
   page.input(event({ key: 'title' }, '手填标题'))
   jobs[1].resolve({ text: '新结果', fields: { title: '识别标题' } })
   await retry
-  assert.equal(page.data.suggestions[0].fillable, false)
-  assert.equal(page.data.form.title, '手填标题')
+  assert.equal(page.data.form.title, '识别标题')
+  assert.equal(page.data.autoFields.title, true)
   assert.equal(page.data.recognizing, false)
   const last = page.recognize()
   t.mock.method(store, 'saveDoc', input => input)
   page.onHide()
   assert.equal(page.data.recognizing, false)
-  jobs[2].resolve({ text: '后台结果', fields: {} })
+  jobs[2].resolve({ text: '后台结果', fields: { title: '过期标题' } })
   await last
   assert.equal(page.data.recognizedText, '新结果')
+  assert.equal(page.data.form.title, '识别标题')
   assert.equal(page.data.ocrError, '')
-  assert.equal(cancel.mock.callCount(), 2)
+  assert.equal(abort.mock.callCount(), 2)
 })
 
-test('微信识别超时后恢复按钮，允许再次识别', async t => {
+test('云端识别超时后恢复按钮，允许再次识别', async t => {
   const page = review(t, draft)
-  const recognize = t.mock.method(ocr, 'recognize', async () => { throw new Error('识别文字超时') })
+  store.recognize.mock.mockImplementation(async () => { throw new Error('识别文字超时') })
   await page.recognize()
   assert.equal(page.data.recognizing, false)
   assert.match(page.data.ocrError, /超时/)
-  recognize.mock.mockImplementation(async () => ({ text: '重试成功', fields: {} }))
+  store.recognize.mock.mockImplementation(async () => ({ text: '重试成功', fields: {} }))
   await page.recognize()
   assert.equal(page.data.ocrError, '')
   assert.equal(page.data.recognizedText, '重试成功')
@@ -351,6 +509,16 @@ test('微信识别超时后恢复按钮，允许再次识别', async t => {
   assert.equal(page.data.autoCount, 0)
   page.toggleText()
   assert.equal(page.data.showText, true)
+})
+
+test('本机未迁移的原件不启动识别，仍可手动填写', async t => {
+  const page = review(t, draft)
+  store.cloud = false
+  await page.recognize()
+  assert.equal(store.recognize.mock.callCount(), 0)
+  assert.equal(page.data.recognizing, false)
+  page.input(event({ key: 'title' }, '手填标题'))
+  assert.equal(page.data.form.title, '手填标题')
 })
 
 test('核对页新建后选中正确就诊，点一次确认归档，重复点击和退出都不会重复写入', async t => {
@@ -375,13 +543,12 @@ test('核对页新建后选中正确就诊，点一次确认归档，重复点�
 
 test('编辑已核对资料时退出不写入未确认字段，PDF 不触发图片 OCR', async t => {
   const saved = t.mock.method(store, 'saveDoc', input => input)
-  const recognize = t.mock.method(ocr, 'recognize')
   const page = review(t, { ...draft, status: 'ok', ext: 'pdf' })
   page.input(event({ key: 'title' }, '未确认的新标题'))
   await page.recognize()
   page.onHide()
   page.onUnload()
-  assert.equal(recognize.mock.callCount(), 0)
+  assert.equal(store.recognize.mock.callCount(), 0)
   assert.equal(saved.mock.callCount(), 0)
 })
 

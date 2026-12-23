@@ -128,15 +128,17 @@ function servers(repo, login, ocr = recognize, { payment = virtualPayment(), pus
       })
       return res.end(bytes)
     }
-    const job = /^POST \/v1\/ocr\/(d[1-9]\d*)$/.exec(route)
+    const job = /^POST \/v1\/ocr\/(d[1-9]\d*)(\?provider=qwen)?$/.exec(route)
     if (job) {
+      // 旧版核对页没有告知用户图片会发送至百炼，不能替旧版切换处理方。
+      check(job[2], '请更新小程序后再使用云端识别。', 400)
       check(!recognizing, '识别繁忙，请稍后重试。', 429)
       recognizing = true
       const controller = new AbortController()
       res.on('close', () => controller.abort())
       try {
         const { bytes } = await repo.original(owner, job[1], true)
-        if (!res.destroyed) send(res, { text: await ocr(bytes, controller.signal) })
+        if (!res.destroyed) send(res, await ocr(bytes, controller.signal))
       } finally { recognizing = false }
       return
     }

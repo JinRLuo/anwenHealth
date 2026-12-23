@@ -1,4 +1,3 @@
-<canvas wx:if="{{imagePath}}" type="webgl" id="ocrGL" style="position: fixed; left: -60px; top: 0; width: 2px; height: 2px; pointer-events: none;" />
 <view class="page with-footer">
   <block wx:if="{{ready}}">
     <view class="card">
@@ -11,20 +10,30 @@
         <text class="link">查看原件</text>
         <image class="arrow" src="/assets/chevron-right.svg"/>
       </button>
-      <block wx:if="{{isImage || imagePath}}">
-        <view wx:if="{{cloud}}" class="muted explain">点击识别后才会提取文字，识别全文不存入档案。</view>
-        <image wx:if="{{imagePath}}" class="photo" src="{{imagePath}}" bindtap="preview" mode="aspectFit" />
-        <view wx:if="{{recognizing}}" class="between ocr-progress">
-          <text>正在{{ocrStage}}…</text>
+      <image wx:if="{{imagePath}}" class="photo" src="{{imagePath}}" bindtap="preview" mode="aspectFit" />
+      <block wx:if="{{isImage && cloud}}">
+        <view wx:if="{{recognizing}}" class="row ai-progress">
+          <image class="ai-icon" src="/assets/ai-sparkles.svg" aria-hidden="true" />
+          <view class="fill">
+            <view class="ai-title">AI 正在识别并解析资料</view>
+            <view class="ai-detail">提取医院、科室、日期等信息</view>
+          </view>
           <button class="link small-btn" bindtap="cancelRecognition">取消识别</button>
         </view>
-        <button wx:else class="secondary" bindtap="recognize">
-          {{ocrError ? '重试识别' : (recognizedText ? '重新识别' : (editing ? '识别图片文字' : '识别并填入资料'))}}
-        </button>
+        <block wx:else>
+          <button class="secondary ai-action" bindtap="recognize">
+            <image class="ai-icon" src="/assets/ai-sparkles.svg" aria-hidden="true" />
+            {{ocrError ? '重试 AI 识别' : (recognizedText ? '再次使用 AI 识别' : 'AI 识别并填入')}}
+          </button>
+          <view class="muted ai-note">
+            <view>点击即同意将图片发送至第三方 AI 服务。</view>
+            <view>仅覆盖识别到的字段，识别全文不存入档案。</view>
+          </view>
+        </block>
         <view wx:if="{{ocrError}}" class="error-text">{{ocrError}}</view>
         <view wx:if="{{recognizedText && !recognizing}}" class="results">
-          <view wx:if="{{!suggestions.length}}" class="muted">已识别文字，未找到明确的资料字段。请对照原件填写。</view>
-          <view wx:elif="{{!autoCount}}" class="muted">已保留现有填写内容，可展开识别结果对照。</view>
+          <view wx:if="{{ocrError}}" class="muted">本次未更新表单，以下保留上次识别结果。</view>
+          <view wx:elif="{{!suggestions.length}}" class="muted">已识别文字，未找到明确的资料字段。请对照原件填写。</view>
           <button class="link toggle" bindtap="toggleText">{{showText ? '收起识别结果' : '查看识别结果与全文'}}</button>
           <view wx:if="{{showText}}">
             <view class="line" wx:for="{{suggestions}}" wx:key="key">
@@ -32,13 +41,12 @@
                 <view class="muted">{{item.name}}</view>
                 <view>{{item.value}}</view>
               </view>
-              <button wx:if="{{item.fillable}}" class="link small-btn" bindtap="useField" data-index="{{index}}">填入</button>
-              <text wx:else class="muted">{{item.same ? '已填写' : '仅供对照'}}</text>
             </view>
             <text class="ocr-text" user-select>{{recognizedText}}</text>
           </view>
         </view>
       </block>
+      <view wx:elif="{{isImage}}" class="muted explain">请对照原件手动填写。图片需存入云空间后才能识别。</view>
       <view wx:else class="muted explain">请打开 PDF 对照填写，当前仅支持图片文字识别。</view>
     </view>
 
@@ -75,6 +83,7 @@
       <view class="control row">
         <input value="{{form.org}}" maxlength="100" aria-label="医院或机构" placeholder="填写出具机构" data-key="org" bindinput="input" />
       </view>
+      <view wx:if="{{orgMissing && !recognizing && !ocrError && (!form.org || form.org === unspecified || autoFields.org)}}" class="muted field-hint">本次未识别到医院或机构，请对照原件核对。</view>
       <view class="between label-line">
         <view>科室或检查名<text wx:if="{{autoFields.dept}}" class="tag">自动填入</text></view>
         <button class="link" data-key="dept" bindtap="toggleUnknown">{{form.dept === unspecified ? '手动填写' : unspecified}}</button>
@@ -86,8 +95,8 @@
 
     <view class="card">
       <view class="between">
-        <text class="line-title">关联就诊（可选）</text>
-        <button class="link small-btn" bindtap="newVisit">＋ 新建就诊</button>
+        <view class="line-title">关联就诊<text wx:if="{{visitMode === 'auto'}}" class="tag">{{willCreate ? '将新建门诊' : (form.visitId ? '已自动匹配' : '自动匹配')}}</text></view>
+        <button class="link small-btn" bindtap="newVisit">＋ 手动新建</button>
       </view>
       <picker mode="selector" range="{{visitOptions}}" value="{{visitIndex}}" bindchange="selectVisit">
         <view class="control row visit">
@@ -96,9 +105,11 @@
         </view>
       </picker>
       <view wx:if="{{mismatch}}" class="notice">资料日期或医院与这次就诊不同。若是出院后补发的报告，可核对后继续关联。</view>
+      <view wx:elif="{{willCreate}}" class="muted explain">未找到匹配的就诊，{{editing ? '保存修改' : '确认归档'}}时会按资料日期新建门诊并关联。</view>
       <button wx:elif="{{candidate}}" class="link suggestion" bindtap="useCandidate">关联到匹配的就诊<view>{{candidate}}</view></button>
-      <view wx:elif="{{multiple}}" class="muted explain">当天有多次就诊，请手动选择。</view>
-      <button wx:if="{{visitIndex && (!form.org || !form.dept)}}" class="link suggestion" bindtap="useVisitFields">
+      <view wx:elif="{{multiple}}" class="muted explain">同一天有多次就诊，暂未关联。可核对科室或选择就诊。</view>
+      <view wx:elif="{{visitMode === 'auto' && !form.visitId}}" class="muted explain">补全医院和资料日期后会自动匹配就诊。</view>
+      <button wx:if="{{form.visitId && (!form.org || !form.dept)}}" class="link suggestion" bindtap="useVisitFields">
         用此次就诊信息补充{{form.org ? '科室' : (form.dept ? '医院' : '医院和科室')}}
       </button>
     </view>

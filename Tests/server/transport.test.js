@@ -18,7 +18,7 @@ async function start(t, extras) {
   })
   const { api, upload } = servers(repo, async code => ({ openid: 'wx:' + code, sessionKey: 'sk:' + code }), async bytes => {
     assert.deepEqual(bytes, image)
-    return '示例医院\n病理检查报告\n科室：病理科'
+    return { text: '示例医院\n病理检查报告\n科室：病理科', fields: { org: '示例医院', type: '检查' } }
   }, extras)
   const urls = {}
   t.after(() => {
@@ -51,8 +51,9 @@ async function start(t, extras) {
       body = JSON.stringify(options.data)
       assert.equal(headers['Content-Type'], 'application/json')
     }
-    requests.push({ server, kind, path: url.pathname, body })
-    fetch(urls[server] + url.pathname, { method, headers, body, signal: controller.signal }).then(async res => {
+    const path = url.pathname + url.search
+    requests.push({ server, kind, path, body })
+    fetch(urls[server] + path, { method, headers, body, signal: controller.signal }).then(async res => {
       const statusCode = res.status
       if (kind === 'downloadFile') {
         const tempFilePath = 'wxfile://tmp/download'
@@ -95,11 +96,27 @@ test('上传接口只计算文件内容，正好 10 MB 可上传，多 1 字节�
   assert.equal((await archive.json()).storageBytes, limit)
 })
 
+test('旧版客户端未展示百炼识别提示，服务端不读取原件或调用模型', async t => {
+  const repo = { authorize: () => 'owner', original: t.mock.fn() }
+  const ocr = t.mock.fn()
+  const { api } = servers(repo, null, ocr)
+  t.after(() => api.close())
+  api.listen(0, '127.0.0.1')
+  await once(api, 'listening')
+  const url = 'http://127.0.0.1:' + api.address().port + '/v1/ocr/d1'
+  const response = await fetch(url, { method: 'POST' })
+  assert.equal(response.status, 400)
+  assert.match((await response.json()).error, /更新小程序/)
+  assert.equal(repo.original.mock.callCount(), 0)
+  assert.equal(ocr.mock.callCount(), 0)
+})
+
 test('两端口联调，拒绝错误入口和未授权访问。微信端只向应用服上传，云端可换机读取', async t => {
   const { urls, fs, requests } = await start(t)
   assert.equal((await fetch(urls.api + '/v1/upload', { method: 'POST' })).status, 404)
   assert.equal((await fetch(urls.upload + '/v1/archive')).status, 404)
   assert.equal((await fetch(urls.api + '/v1/archive')).status, 401)
+  assert.equal((await fetch(urls.api + '/v1/ocr/d1?provider=qwen', { method: 'POST' })).status, 401)
   assert.equal((await fetch(urls.upload + '/v1/upload', { method: 'POST' })).status, 401)
   const client = remoteStore()
   await client.refresh()
@@ -108,11 +125,13 @@ test('两端口联调，拒绝错误入口和未授权访问。微信端只向�
   assert.equal(doc.status, 'todo')
   assert.equal(doc.visitId, visit.id)
   assert.ok((await client.importFile(source)).duplicate)
-  await assert.rejects(client.recognize(doc.id, {}), /图片/)
   const photo = await client.importFile({ source: '拍照', path: 'wxfile://tmp/photo' })
+  assert.equal(requests.some(r => r.path.includes('/ocr/')), false)
+  await assert.rejects(client.recognize(doc.id, {}), /图片/)
   const result = await client.recognize(photo.doc.id, {})
-  assert.equal(result.fields.org, '示例医院')
-  assert.equal(result.fields.type, '检查')
+  assert.equal(result.text, '示例医院\n病理检查报告\n科室：病理科')
+  // 全文中包含科室和标题，模型没有给出的字段不得在本机补出。
+  assert.deepEqual(result.fields, { org: '示例医院', type: '检查' })
   const second = remoteStore()
   await second.refresh()
   assert.deepEqual(second.getDoc(doc.id), doc)
@@ -133,6 +152,32 @@ test('两端口联调，拒绝错误入口和未授权访问。微信端只向�
     }
   }
   assert.equal(requests.filter(r => r.kind === 'uploadFile').length, 3)
+})
+
+test('云端自动关联只提交一次归档，同院同日的后续报告复用门诊，换机可见', async t => {
+  const { requests, fs } = await start(t)
+  const client = remoteStore()
+  await client.refresh()
+  const photo = { source: '拍照', path: 'wxfile://tmp/photo' }
+  const { doc } = await client.importFile(photo)
+  const { fields } = await client.recognize(doc.id, {})
+  const form = { ...fields, date: '2026-01-02', dept: '内科', title: '检查报告', visitMode: 'auto' }
+  await client.saveDoc({ ...form, id: doc.id, status: 'todo' })
+  assert.deepEqual(client.listVisits(), [])
+  const first = requests.length
+  const saved = await client.saveDoc({ ...form, id: doc.id, status: 'ok' })
+  assert.deepEqual(requests.slice(first).map(r => JSON.parse(r.body).action), ['saveDoc'])
+  const visit = client.getVisit(saved.visitId)
+  assert.equal(visit.start, form.date)
+  assert.equal(visit.kind, '门诊')
+  assert.equal(saved.visitMode, undefined)
+  fs.entries.set(photo.path, Buffer.concat([fs.entries.get(photo.path), Buffer.from('2')]))
+  const second = await client.importFile(photo)
+  await client.saveDoc({ ...form, id: second.doc.id, title: '第二份报告', status: 'ok' })
+  const another = remoteStore()
+  await another.refresh()
+  assert.deepEqual(another.listVisits(), [visit])
+  assert.deepEqual(another.listDocs().map(d => d.visitId), [visit.id, visit.id])
 })
 
 test('真实启动路径，授权前不联网，确认迁移后保留旧副本，首页选图直接上传，失败不降级到本机', async t => {

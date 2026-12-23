@@ -3,7 +3,6 @@ const { onShareAppMessage } = require('../../services/share')
 const { today } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
 const { open } = require('../../services/preview')
-const ocr = require('../../services/ocr')
 const intake = require('../../services/intake')
 
 Page({
@@ -11,8 +10,9 @@ Page({
   data: {
     ready: false, editing: false, error: '', imagePath: '', name: '',
     types: intake.docTypes, typeIndex: 0, unspecified: intake.unspecified,
-    form: {}, visitOptions: [], autoFields: {}, autoCount: 0,
-    recognizing: false, ocrStage: '', recognizedText: '', showText: false, suggestions: [], ocrError: ''
+    form: {}, visitOptions: [], visitMode: '', autoFields: {}, autoCount: 0,
+    recognizing: false, recognizedText: '', showText: false, suggestions: [], ocrError: '',
+    orgMissing: false
   },
 
   onLoad(options) {
@@ -30,14 +30,17 @@ Page({
       if (!editing && Array.isArray(doc.autoKeys)) {
         for (const key of doc.autoKeys) autoFields[key] = true
       }
+      // 从就诊详情导入或已手选的归属优先。兼容早期只有识别标记的草稿。
+      const mode = doc.visitMode || (doc.visitId ? 'manual' : Object.keys(autoFields).length ? 'auto' : '')
+      const { visitId, ...context } = intake.reviewContext(form, this.visits, mode)
+      form.visitId = visitId
       this.typeChosen = editing || !!doc.typeChosen || (doc.type !== '其他' && !autoFields.type)
       this.setData({
         ready: true, editing, cloud: !!store.cloud, isImage: doc.ext !== 'pdf', name: doc.name, form, today: today(),
         autoFields, autoCount: Object.keys(autoFields).length,
         imagePath: doc.ext === 'pdf' ? '' : store.pathFor(doc),
         typeIndex: intake.docTypes.indexOf(doc.type),
-        visitOptions: ['暂不关联', ...this.visits.map(intake.visitLabel)],
-        ...intake.reviewContext(form, this.visits)
+        visitOptions: intake.visitOptions(this.visits), ...context
       })
       if (editing) wx.setNavigationBarTitle({ title: '修改资料' })
     } catch (error) {
@@ -66,7 +69,7 @@ Page({
   async writeDraft() {
     try {
       await store.saveDoc({
-        id: this.doc.id, ...this.data.form, status: 'todo',
+        id: this.doc.id, ...this.data.form, status: 'todo', visitMode: this.data.visitMode,
         autoKeys: Object.keys(this.data.autoFields), typeChosen: this.typeChosen
       })
     } catch (error) {
@@ -90,13 +93,17 @@ Page({
       if (source === 'ocr') autoFields[key] = true
       else delete autoFields[key]
     }
+    if (source === 'ocr' && 'date' in changes) patch['form.dateUnknown'] = false
     patch.autoFields = autoFields
     patch.autoCount = Object.keys(autoFields).length
     if ('type' in changes) patch.typeIndex = intake.docTypes.indexOf(form.type)
-    if ('org' in changes || 'date' in changes || 'visitId' in changes) {
-      Object.assign(patch, intake.reviewContext(form, this.visits))
+    let mode = this.data.visitMode
+    if ('visitId' in changes) mode = source === 'auto' ? 'auto' : 'manual'
+    if (source === 'ocr' && !mode) mode = 'auto'
+    if (mode !== this.data.visitMode || ['org', 'dept', 'date', 'visitId'].some(key => key in changes)) {
+      const { visitId, ...context } = intake.reviewContext(form, this.visits, mode)
+      Object.assign(patch, context, { 'form.visitId': visitId })
     }
-    if (this.fields) patch.suggestions = intake.suggestions(this.fields, form, this.typeChosen)
     this.setData(patch)
   },
 
@@ -123,8 +130,9 @@ Page({
   },
 
   selectVisit(event) {
-    const visit = this.visits[Number(event.detail.value) - 1]
-    this.update({ visitId: visit ? visit.id : '' })
+    const index = Number(event.detail.value)
+    const visit = this.visits[index - 2]
+    this.update({ visitId: visit ? visit.id : '' }, index === 1 ? 'auto' : 'manual')
   },
 
   useCandidate() {
@@ -132,8 +140,8 @@ Page({
   },
 
   useVisitFields() {
-    const { form, visitIndex } = this.data
-    const visit = this.visits[visitIndex - 1]
+    const { form } = this.data
+    const visit = this.visits.find(v => v.id === form.visitId)
     if (!visit) return
     const changes = {}
     if (!form.org) changes.org = visit.org
@@ -147,7 +155,7 @@ Page({
       events: {
         picked: visit => {
           this.visits.unshift(visit)
-          this.setData({ visitOptions: ['暂不关联', ...this.visits.map(intake.visitLabel)] })
+          this.setData({ visitOptions: intake.visitOptions(this.visits) })
           this.update({ visitId: visit.id })
         }
       },
@@ -156,34 +164,31 @@ Page({
   },
 
   async recognize() {
-    if (this.data.recognizing || !this.data.isImage || this.saving) return
+    if (!store.cloud || !this.data.isImage || this.data.recognizing || this.saving) return
     const job = this.ocrJob = {}
-    this.setData({ recognizing: true, ocrStage: '准备识别', ocrError: '' })
+    this.setData({ recognizing: true, ocrError: '' })
     try {
-      if (store.cloud) this.setData({ ocrStage: '识别图片文字' })
-      const { text, fields } = store.cloud
-        ? await store.recognize(this.doc.id, job)
-        : await ocr.recognize(this.data.imagePath, this, stage => {
-          if (this.ocrJob === job) this.setData({ ocrStage: stage })
-        })
+      const { text, fields } = await store.recognize(this.doc.id, job)
       if (this.ocrJob !== job) return
-      this.fields = fields
-      const suggestions = intake.suggestions(fields, this.data.form, this.typeChosen)
-      // 按回调到达时的表单填空，保留等待期间的手动修改。
+      const suggestions = intake.suggestions(fields)
+      // 有效结果直接覆盖表单。未返回的字段和内容相同的人工值保持原样。
       const changes = {}
-      if (!this.data.editing) {
-        for (const item of suggestions) {
-          if (item.fillable) changes[item.key] = item.value
-        }
+      for (const { key, value } of suggestions) {
+        if (this.data.form[key] !== value) changes[key] = value
       }
-      this.setData({ recognizedText: text, suggestions, showText: false })
-      if (Object.keys(changes).length) this.update(changes, 'ocr')
+      this.setData({
+        recognizedText: text, showText: false, suggestions,
+        orgMissing: !suggestions.some(item => item.key === 'org')
+      })
+      if (Object.keys(changes).length || (suggestions.length && !this.data.visitMode)) {
+        this.update(changes, 'ocr')
+      }
     } catch (error) {
       if (this.ocrJob === job) this.setData({ ocrError: error.message || '识别失败，可手工整理。' })
     } finally {
       if (this.ocrJob === job) {
         this.ocrJob = null
-        this.setData({ recognizing: false, ocrStage: '' })
+        this.setData({ recognizing: false })
       }
     }
   },
@@ -193,8 +198,7 @@ Page({
     this.ocrJob.cancelled = true
     if (this.ocrJob.task) this.ocrJob.task.abort()
     this.ocrJob = null
-    if (!this.closed) this.setData({ recognizing: false, ocrStage: '' })
-    ocr.cancel(this)
+    if (!this.closed) this.setData({ recognizing: false })
   },
 
   toggleText() {
@@ -207,11 +211,6 @@ Page({
       changes[key] = key === 'type' ? '其他' : ''
     }
     this.update(changes, 'clear')
-  },
-
-  useField(event) {
-    const item = this.data.suggestions[event.currentTarget.dataset.index]
-    if (item && item.fillable) this.update({ [item.key]: item.value })
   },
 
   async later() {
@@ -238,7 +237,9 @@ Page({
       this.cancelRecognition()
       this.saving = true
       if (store.cloud) wx.showLoading({ title: '保存中…', mask: true })
-      const doc = await store.saveDoc({ id: this.doc.id, ...this.data.form, status: 'ok' })
+      const doc = await store.saveDoc({
+        id: this.doc.id, ...this.data.form, status: 'ok', visitMode: this.data.visitMode
+      })
       this.dirty = false
       if (!this.closed) showDetail('document', doc.id, true)
     } catch (error) {

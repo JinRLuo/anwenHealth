@@ -1,8 +1,29 @@
-const { isDate } = require('./dates')
+const { isDate, today, withinVisit } = require('./dates')
 
 const docTypes = ['检验', '检查', '病历', '处方', '票据', '其他']
 const unspecified = '原件未注明'
 const copy = item => item && (item.autoKeys ? { ...item, autoKeys: [...item.autoKeys] } : { ...item })
+
+// 仅比较时消除常见的识别排版差异，保留院区、分院等名称信息。
+function nameKey(value = '') {
+  const key = value.replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')').toLowerCase()
+  return key === unspecified ? '' : key
+}
+
+// 核对页预览和实际归档共用这套规则。资料的科室也可能是检查名。
+function planVisit({ org = '', date, dept = '' }, visits) {
+  const hospital = nameKey(org)
+  if (!hospital || !isDate(date) || date > today()) return {}
+  const matches = visits.filter(v => nameKey(v.org) === hospital && withinVisit(v, date))
+  if (!matches.length) {
+    return { create: { kind: '门诊', start: date, org: org.trim(), dept: dept.trim() } }
+  }
+  if (matches.length === 1) return { match: matches[0] }
+  const department = nameKey(dept)
+  if (!department) return { multiple: true }
+  const exact = matches.filter(v => nameKey(v.dept) === department)
+  return exact.length === 1 ? { match: exact[0] } : { multiple: true }
+}
 
 class ArchiveError extends Error {
   constructor(message) {
@@ -30,8 +51,7 @@ function createArchive(files) {
     return visit
   }
 
-  function saveVisit(input) {
-    const state = files.load()
+  function buildVisit(input, state) {
     const prior = input.id ? requireVisit(input.id) : null
     const fields = { ...prior, ...input }
     const { kind, start } = fields
@@ -44,12 +64,17 @@ function createArchive(files) {
     if (end && (!isDate(end) || end < start)) throw new ArchiveError('出院日期无效或早于入院日期。')
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ArchiveError('请填写有效的就诊时间。')
     const now = Date.now()
-    const visit = {
+    return {
       id: prior ? prior.id : 'v' + (state.revision + 1),
       kind, org, dept, start, time, end,
       createdAt: prior ? prior.createdAt : now, updatedAt: now
     }
-    const visits = prior ? state.visits.map(v => v.id === prior.id ? visit : v) : [visit, ...state.visits]
+  }
+
+  function saveVisit(input) {
+    const state = files.load()
+    const visit = buildVisit(input, state)
+    const visits = input.id ? state.visits.map(v => v.id === visit.id ? visit : v) : [visit, ...state.visits]
     files.commit({ ...state, visits })
     return copy(visit)
   }
@@ -63,8 +88,7 @@ function createArchive(files) {
     files.commit({ ...state, visits: state.visits.filter(v => v.id !== id) })
   }
 
-  function replaceDoc(doc) {
-    const state = files.load()
+  function replaceDoc(doc, state = files.load()) {
     const next = { ...doc, updatedAt: Date.now() }
     files.commit({ ...state, docs: state.docs.map(d => d.id === next.id ? next : d) })
     return copy(next)
@@ -80,8 +104,6 @@ function createArchive(files) {
     const dept = text(fields.dept)
     const date = text(fields.date)
     const dateUnknown = !date && fields.dateUnknown === true
-    const visitId = text(fields.visitId)
-    if (visitId) requireVisit(visitId)
     if (!docTypes.includes(type)) throw new ArchiveError('请选择资料类型。')
     if (date && !isDate(date)) throw new ArchiveError('请核对资料日期。')
     if (status !== 'ok' && status !== 'todo') throw new ArchiveError('资料状态无效。')
@@ -89,13 +111,33 @@ function createArchive(files) {
     if (status === 'ok' && (!title || !org || !dept || (!date && !dateUnknown))) {
       throw new ArchiveError('请填写资料名称、医院、科室和日期，或标记原件未注明的内容。')
     }
+    // 部分更新沿用草稿模式，旧客户端明确传入 visitId 时仍尊重其选择。
+    const visitMode = 'visitId' in input ? input.visitMode : fields.visitMode
+    // 自动模式下以提交时的档案为准，草稿不新建。新就诊与资料只提交一次。
+    let state = files.load()
+    let visitId = ''
+    if (visitMode === 'auto') {
+      const { match, create } = planVisit({ org, date, dept }, state.visits)
+      if (match) visitId = match.id
+      if (create && status === 'ok') {
+        const visit = buildVisit(create, state)
+        state = { ...state, visits: [visit, ...state.visits] }
+        visitId = visit.id
+      }
+    } else {
+      visitId = text(fields.visitId)
+      if (visitId) requireVisit(visitId)
+    }
     // Only reviewed fields are editable. Never replace a path, file name or
     // byte count with form values.
     const doc = { ...prior, title, type, org, dept, date, dateUnknown, visitId, status }
-    // 草稿只记录哪些字段待核对，不保存识别全文。归档后去掉草稿标记。
+    // 归档后去掉草稿标记，明确选择的「暂不关联」在下次识别时仍有效。
     delete doc.autoKeys
     delete doc.typeChosen
+    delete doc.visitMode
+    if (visitMode === 'manual' && !visitId) doc.visitMode = 'manual'
     if (status === 'todo') {
+      if (visitMode === 'auto') doc.visitMode = 'auto'
       if (fields.typeChosen === true) doc.typeChosen = true
       if (Array.isArray(fields.autoKeys)) {
         const keys = ['title', 'type', 'date', 'org', 'dept'].filter(key =>
@@ -103,7 +145,7 @@ function createArchive(files) {
         if (keys.length) doc.autoKeys = keys
       }
     }
-    return replaceDoc(doc)
+    return replaceDoc(doc, state)
   }
 
   function bindDocs(visitId, docIds) {
@@ -160,4 +202,4 @@ function createArchive(files) {
   }
 }
 
-module.exports = { createArchive, docTypes, unspecified, copy }
+module.exports = { createArchive, docTypes, unspecified, copy, nameKey, planVisit }

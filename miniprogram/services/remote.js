@@ -1,6 +1,5 @@
 const { createArchive } = require('./archive')
 const files = require('./local-files')
-const { suggest } = require('./ocr')
 const { checkUpload, usedBytes, limitError } = require('./storage-limits')
 
 const inviteKey = 'anwen-invite-v1'
@@ -259,9 +258,10 @@ function remoteStore() {
     },
     async recognize(id, job) {
       if (!archive.getDoc(id)) throw new Error('资料已移除。')
-      const { text } = await send('request', '/v1/ocr/' + id, { method: 'POST', timeout: 60000 }, job)
-      if (!text) throw new Error('未识别到文字，请手动填写。')
-      return { text, fields: suggest(text) }
+      const { text, fields } = await send('request', '/v1/ocr/' + id + '?provider=qwen',
+        { method: 'POST', timeout: 60000 }, job)
+      if (typeof text !== 'string' || !text.trim()) throw new Error('未识别到文字，请手动填写。')
+      return { text, fields: fields || {} }
     }
   }
 }
