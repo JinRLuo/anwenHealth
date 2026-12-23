@@ -1,5 +1,5 @@
 const { withinVisit } = require('./dates')
-const { docTypes, unspecified, nameKey, planVisit, fieldNames, isReport, recognizedFields } = require('./archive')
+const { docTypes, visitKinds, unspecified, nameKey, planVisit, fieldNames, isReport, recognizedFields } = require('./archive')
 const { checkUpload } = require('./storage-limits')
 const batchLimit = 9
 const sources = [
@@ -111,11 +111,11 @@ function suggestions(input, currentType) {
   const fields = recognizedFields(input)
   const type = fields.type || currentType
   if (!isReport(type)) delete fields.examName
-  return Object.keys(fields).map(key => ({
+  return Object.keys(fieldNames).filter(key => key in fields).map(key => ({
     key, name: key === 'examName' && type === '检验' ? '检验名称' : fieldNames[key], value: fields[key]
   }))
 }
 
 module.exports = {
-  sources, batchLimit, choose, preview, visitLabel, visitOptions, docTypes, unspecified, reviewContext, suggestions, isReport
+  sources, batchLimit, choose, preview, visitLabel, visitOptions, docTypes, visitKinds, unspecified, reviewContext, suggestions, isReport
 }

@@ -833,26 +833,43 @@ test('离开页面只暂停后台任务轮询，只有点取消才通知服务�
   assert.deepEqual(store.cancelOcr.mock.calls[0].arguments, [draft.id, taskId])
 })
 
-test('体检报告自动新建体检就诊，普通门诊报告仍新建门诊', async () => {
-  const { planVisit } = require('../../miniprogram/services/archive')
-  const checkup = planVisit({
-    title: '健康体检报告', org: '中山大学附属第五医院', dept: '原件未注明', date: '2023-07-17'
-  }, [])
+test('自动新建就诊类型由 AI 识别的 visitKind 决定，无有效值时默认门诊', async t => {
+  const { planVisit, recognizedFields } = require('../../miniprogram/services/archive')
+  assert.deepEqual(recognizedFields({ title: '健康体检报告', visitKind: '体检' }), { title: '健康体检报告', visitKind: '体检' })
+  assert.deepEqual(recognizedFields({ title: '出院小结', visitKind: '住院' }), { title: '出院小结', visitKind: '住院' })
+  assert.deepEqual(recognizedFields({ title: '报告', visitKind: '急诊' }), { title: '报告' })
+
+  const checkup = planVisit({ org: '中山大学附属第五医院', dept: '原件未注明', date: '2023-07-17', visitKind: '体检' }, [])
   assert.deepEqual(checkup.create, { kind: '体检', start: '2023-07-17', org: '中山大学附属第五医院', dept: '' })
 
-  const byDept = planVisit({
-    title: '血常规检验报告', org: '示例医院', dept: '体检科', date: '2023-07-17'
-  }, [])
-  assert.equal(byDept.create.kind, '体检')
-  assert.equal(byDept.create.dept, '体检科')
+  const inpatient = planVisit({ org: '示例医院', dept: '内科', date: '2023-07-17', visitKind: '住院' }, [])
+  assert.equal(inpatient.create.kind, '住院')
 
-  const byCenter = planVisit({
-    title: '彩超检查报告', org: '示例医院健康管理中心', dept: '超声科', date: '2023-07-17'
-  }, [])
-  assert.equal(byCenter.create.kind, '体检')
+  const fallback = planVisit({ title: '健康体检报告', org: '示例医院', dept: '体检科', date: '2023-07-17' }, [])
+  assert.equal(fallback.create.kind, '门诊')
 
-  const clinic = planVisit({
-    title: '门诊病历', org: '示例医院', dept: '健康管理门诊', date: '2023-07-17'
-  }, [])
-  assert.equal(clinic.create.kind, '门诊')
+  const { fakeFiles, userDir, source } = require('./fake-files')
+  const fs = fakeFiles()
+  wx.env = { USER_DATA_PATH: userDir }
+  wx.getFileSystemManager = () => fs
+  const previous = { cloud: store.cloud, recognize: store.recognize }
+  t.after(() => Object.assign(store, previous))
+  store.cloud = true
+  store.recognize = async () => ({
+    text: '健康体检报告',
+    fields: { title: '健康体检报告', type: '检查', org: '中山大学附属第五医院', dept: '体检部', date: '2023-07-17', visitKind: '体检' }
+  })
+  const { doc } = await store.importFile({ path: source.path, name: '体检.pdf', source: '微信聊天' })
+  const page = mount('review', { id: doc.id, auto: '1' })
+  await page.loaded
+  assert.equal(page.data.autoCount, 5)
+  assert.equal(page.data.visitKind, '体检')
+  assert.equal(page.data.createKind, '体检')
+  assert.match(page.data.visitText, /体检/)
+  wx.showLoading = t.mock.fn()
+  wx.hideLoading = t.mock.fn()
+  wx.redirectTo = t.mock.fn()
+  await page.finish()
+  const archived = store.getDoc(doc.id)
+  assert.equal(store.getVisit(archived.visitId).kind, '体检')
 })

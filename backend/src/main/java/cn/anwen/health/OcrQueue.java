@@ -85,6 +85,9 @@ class OcrQueue {
                 doc.put(key,str(result,key));
                 keys.add(key);
             }
+            if (result.has("visitKind") && KINDS.contains(str(result,"visitKind")) && str(doc,"visitKind").isEmpty()) {
+                doc.put("visitKind",str(result,"visitKind"));
+            }
             if (keys.isEmpty()) doc.remove("autoKeys");
             else doc.put("visitMode",str(doc,"visitId").isEmpty() ? "auto" : "manual");
         },state.owner);
@@ -118,8 +121,40 @@ class OcrQueue {
     // Pre-queue clients still expect text in the same HTTP response.
     Qwen.Result synchronous(String owner, String doc) throws IOException {
         check(slots.tryAcquire(),429,"识别繁忙，请稍后重试。");
-        try { return qwen.recognize(files.read(owner,doc)); }
+        try {
+            var result = qwen.recognize(files.read(owner,doc));
+            remember(owner,doc,result.fields());
+            return result;
+        }
         finally { slots.release(); }
+    }
+
+    // Persist OCR-determined visitKind even for older clients that do not round-trip it on saveDoc.
+    private void remember(String owner, String doc, ObjectNode fields) {
+        if (!KINDS.contains(str(fields,"visitKind"))) return;
+        tx.executeWithoutResult(status -> {
+            var active = rows.db.queryForList(
+                    "SELECT id FROM ocr_tasks WHERE owner=? AND doc=? AND phase IN ('queued','running')",
+                    String.class,owner,doc);
+            if (!active.isEmpty()) return;
+            String id = Vault.token();
+            long now = System.currentTimeMillis();
+            rows.db.update("DELETE FROM ocr_tasks WHERE owner=? AND doc=?",owner,doc);
+            rows.db.update("""
+                INSERT INTO ocr_tasks(id,owner,doc,phase,created,due,suggestions,auto_fill,doc_version)
+                VALUES(?,?,?,'done',?,?,?,0,0)
+                """,id,owner,doc,now,now,vault.pack("ocr:"+id,fields));
+        });
+    }
+
+    String visitKind(String owner, String doc) {
+        var found = rows.db.queryForList(
+                "SELECT id,suggestions FROM ocr_tasks WHERE owner=? AND doc=? AND phase='done' AND suggestions IS NOT NULL",
+                owner,doc);
+        if (found.isEmpty()) return "";
+        var row = found.getFirst();
+        String kind = str(vault.unpack("ocr:"+row.get("id"),(byte[])row.get("suggestions")),"visitKind");
+        return KINDS.contains(kind) ? kind : "";
     }
 
     private Job claim() {

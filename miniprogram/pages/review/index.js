@@ -10,7 +10,7 @@ Page({
   data: {
     ready: false, editing: false, error: '', imagePath: '', name: '',
     types: intake.docTypes, typeIndex: 0, unspecified: intake.unspecified,
-    form: {}, visitOptions: [], visitMode: '', autoFields: {}, autoCount: 0,
+    form: {}, visitOptions: [], visitMode: '', visitKind: '', autoFields: {}, autoCount: 0,
     recognizing: false, recognizedText: '', showText: false, suggestions: [], ocrError: '',
     orgMissing: false
   },
@@ -26,17 +26,18 @@ Page({
         title: doc.title, type: doc.type, org: doc.org, dept: doc.dept, examName: doc.examName || '',
         date: doc.date, dateUnknown: !!doc.dateUnknown, visitId: doc.visitId
       }
+      const visitKind = intake.visitKinds.includes(doc.visitKind) ? doc.visitKind : ''
       const autoFields = {}
       if (!editing && Array.isArray(doc.autoKeys)) {
         for (const key of doc.autoKeys) autoFields[key] = true
       }
       // 从就诊详情导入或已手选的归属优先。兼容早期只有识别标记的草稿。
       const mode = doc.visitMode || (doc.visitId ? 'manual' : Object.keys(autoFields).length ? 'auto' : '')
-      const { visitId, ...context } = intake.reviewContext(form, this.visits, mode)
+      const { visitId, ...context } = intake.reviewContext({ ...form, visitKind }, this.visits, mode)
       form.visitId = visitId
       this.typeChosen = editing || !!doc.typeChosen || (doc.type !== '其他' && !autoFields.type)
       this.setData({
-        ready: true, editing, cloud: !!store.cloud, isImage: doc.ext !== 'pdf', name: doc.name, form, today: today(),
+        ready: true, editing, cloud: !!store.cloud, isImage: doc.ext !== 'pdf', name: doc.name, form, visitKind, today: today(),
         autoFields, autoCount: Object.keys(autoFields).length,
         imagePath: doc.ext === 'pdf' ? '' : store.pathFor(doc),
         typeIndex: intake.docTypes.indexOf(doc.type),
@@ -80,10 +81,12 @@ Page({
 
   async writeDraft() {
     try {
-      await store.saveDoc({
+      const payload = {
         id: this.doc.id, ...this.data.form, status: 'todo', visitMode: this.data.visitMode,
         autoKeys: Object.keys(this.data.autoFields), typeChosen: this.typeChosen
-      })
+      }
+      if (this.data.visitKind || this.doc.visitKind) payload.visitKind = this.data.visitKind
+      await store.saveDoc(payload)
     } catch (error) {
       this.dirty = true
       wx.showToast({ icon: 'none', title: '本次草稿未保存' })
@@ -95,11 +98,19 @@ Page({
   },
 
   update(changes, source = 'manual') {
+    let visitKind = this.data.visitKind
+    const hasVisitKind = 'visitKind' in changes
+    if (hasVisitKind) {
+      visitKind = intake.visitKinds.includes(changes.visitKind) ? changes.visitKind : ''
+      const { visitKind: _, ...rest } = changes
+      changes = rest
+    }
     if ('type' in changes && !intake.isReport(changes.type)) changes = { ...changes, examName: '' }
     const form = { ...this.data.form, ...changes }
     this.dirty = true
     if ('type' in changes) this.typeChosen = source === 'manual'
     const patch = { error: '' }
+    if (hasVisitKind) patch.visitKind = visitKind
     const autoFields = { ...this.data.autoFields }
     for (const key of Object.keys(changes)) {
       patch['form.' + key] = form[key]
@@ -114,8 +125,8 @@ Page({
     let mode = this.data.visitMode
     if ('visitId' in changes) mode = source === 'auto' ? 'auto' : 'manual'
     if (source === 'ocr' && !mode) mode = 'auto'
-    if (mode !== this.data.visitMode || ['title', 'org', 'dept', 'date', 'examName', 'visitId'].some(key => key in changes)) {
-      const { visitId, ...context } = intake.reviewContext(form, this.visits, mode)
+    if (hasVisitKind || mode !== this.data.visitMode || ['org', 'dept', 'date', 'visitId'].some(key => key in changes)) {
+      const { visitId, ...context } = intake.reviewContext({ ...form, visitKind }, this.visits, mode)
       Object.assign(patch, context, { 'form.visitId': visitId })
     }
     this.setData(patch)
@@ -205,6 +216,9 @@ Page({
         if (key === 'examName' && !intake.isReport(changes.type || this.data.form.type)) continue
         if (this.data.form[key] !== value) changes[key] = value
       }
+      const nextKind = typeof fields.visitKind === 'string' && intake.visitKinds.includes(fields.visitKind)
+        ? fields.visitKind : ''
+      if ((nextKind || !automatic) && this.data.visitKind !== nextKind) changes.visitKind = nextKind
       this.showRecognition({ text, suggestions })
       if (Object.keys(changes).length || (suggestions.length && !this.data.visitMode)) {
         this.update(changes, 'ocr')
@@ -248,6 +262,7 @@ Page({
     }
     // 人工改过的项目依赖报告类型，清除其余自动值时一并保留。
     if (changes.type && this.data.form.examName && !this.data.autoFields.examName) changes.type = this.data.form.type
+    if (this.data.visitKind) changes.visitKind = ''
     this.update(changes, 'clear')
   },
 
@@ -275,9 +290,9 @@ Page({
       this.cancelRecognition()
       this.saving = true
       if (store.cloud) wx.showLoading({ title: '保存中…', mask: true })
-      const doc = await store.saveDoc({
-        id: this.doc.id, ...this.data.form, status: 'ok', visitMode: this.data.visitMode
-      })
+      const payload = { id: this.doc.id, ...this.data.form, status: 'ok', visitMode: this.data.visitMode }
+      if (this.data.visitKind) payload.visitKind = this.data.visitKind
+      const doc = await store.saveDoc(payload)
       this.dirty = false
       if (!this.closed) showDetail('document', doc.id, true)
     } catch (error) {

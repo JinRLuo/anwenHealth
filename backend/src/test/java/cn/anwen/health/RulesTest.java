@@ -116,7 +116,7 @@ class RulesTest {
         var extracted = object().put("status","completed");
         extracted.putArray("output").addObject().put("type","message").put("role","assistant")
                 .put("status","completed").putArray("content").addObject().put("type","output_text")
-                .put("text","{\"title\":\"健康体检报告\",\"type\":\"检查\",\"date\":\"2023-07-17\",\"org\":\"示例医院\",\"dept\":\"\",\"examName\":\"\"}");
+                .put("text","{\"title\":\"健康体检报告\",\"type\":\"检查\",\"date\":\"2023-07-17\",\"org\":\"示例医院\",\"dept\":\"\",\"examName\":\"\",\"visitKind\":\"体检\"}");
         var queue = new ArrayDeque<>(List.of(
                 httpResponse(400,"{\"request_id\":\"r1\",\"code\":\"InvalidParameter\",\"message\":\"<400> InternalError.Algo.InvalidParameter: VLOCR input PDF page count (11) exceeds limit (10)\"}"),
                 httpResponse(200,parsed.toString()),
@@ -129,7 +129,7 @@ class RulesTest {
         var result = service.recognize(new Originals.Original("pdf","%PDF-1.4\n%%EOF".getBytes()));
         assertThat(result.text()).isEqualTo("第 1/11 页 体检报告");
         assertThat(result.fields()).isEqualTo(object().put("title","健康体检报告").put("type","检查")
-                .put("date","2023-07-17").put("org","示例医院"));
+                .put("date","2023-07-17").put("org","示例医院").put("visitKind","体检"));
 
         long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
         assertThat(service.request("responses",object(),deadline,true)).isNull();
@@ -139,12 +139,12 @@ class RulesTest {
                 .isInstanceOf(Failure.class).satisfies(e -> assertThat(((Failure) e).status).isEqualTo(422));
     }
 
-    @Test void checkupReportsInferCheckupVisitKind() {
-        assertThat(inferredVisitKind("健康体检报告","中山大学附属第五医院",UNKNOWN,"")).isEqualTo("体检");
-        assertThat(inferredVisitKind("血常规检验报告","示例医院","体检科","血常规")).isEqualTo("体检");
-        assertThat(inferredVisitKind("超声报告","示例医院健康管理中心","超声科","腹部彩超")).isEqualTo("体检");
-        assertThat(inferredVisitKind("检验报告","示例医院","健康管理科","")).isEqualTo("体检");
-        assertThat(inferredVisitKind("门诊病历","示例医院","健康管理门诊","")).isEqualTo("门诊");
-        assertThat(inferredVisitKind("血常规检验报告","示例医院","内科","血常规")).isEqualTo("门诊");
+    @Test void suggestionsAcceptOnlyWhitelistedVisitKind() {
+        assertThat(suggestions(object().put("title","健康体检报告").put("visitKind","体检")))
+                .isEqualTo(object().put("title","健康体检报告").put("visitKind","体检"));
+        assertThat(suggestions(object().put("title","出院小结").put("visitKind","住院")))
+                .isEqualTo(object().put("title","出院小结").put("visitKind","住院"));
+        assertThat(suggestions(object().put("title","急诊记录").put("visitKind","急诊")))
+                .isEqualTo(object().put("title","急诊记录"));
     }
 }

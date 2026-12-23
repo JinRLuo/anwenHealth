@@ -110,13 +110,16 @@ class Archives {
                 .put("date",date).put("dateUnknown",unknown).put("status",status)
                 .put("examName",report(type) ? text(fields,"examName") : "");
         String mode = str(input.has("visitId") ? input : fields, "visitMode");
+        String visitKind = str(fields, "visitKind");
+        if (!KINDS.contains(visitKind)) visitKind = "";
         String visitId = text(fields, "visitId");
         if (mode.equals("auto")) {
             visitId = match(doc, state.visits.values());
             if (visitId == null) {
                 visitId = "";
                 if (confirmed) {
-                    String kind = inferredVisitKind(title, org, dept, str(doc, "examName"));
+                    String kind = !visitKind.isEmpty() ? visitKind : queue.visitKind(state.owner, id);
+                    if (!KINDS.contains(kind)) kind = "门诊";
                     String visitDept = kind.equals("体检") && UNKNOWN.equals(dept) ? "" : dept;
                     var created = visit(object().put("kind", kind).put("org", org).put("dept", visitDept).put("start", date), state);
                     rows.saveVisit(state, created);
@@ -125,10 +128,11 @@ class Archives {
             }
         } else if (!visitId.isEmpty()) state.visit(visitId);
         doc.put("visitId", visitId);
-        doc.remove(List.of("autoKeys","typeChosen","visitMode"));
+        doc.remove(List.of("autoKeys","typeChosen","visitMode","visitKind"));
         if ("manual".equals(mode) && visitId.isEmpty()) doc.put("visitMode","manual");
         if (!confirmed) {
             if ("auto".equals(mode)) doc.put("visitMode","auto");
+            if (!visitKind.isEmpty()) doc.put("visitKind",visitKind);
             if (fields.path("typeChosen").equals(BooleanNode.TRUE)) doc.put("typeChosen",true);
             var keys = doc.putArray("autoKeys");
             if (fields.path("autoKeys").isArray()) for (String key : KEYS) {

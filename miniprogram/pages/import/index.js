@@ -171,13 +171,15 @@ Page({
       const suggestions = intake.suggestions(fields, type)
       // 全文仅供本批次核对，不放入列表数据、导航参数或草稿。
       item.recognition = { text, suggestions }
-      if (!suggestions.length) return
+      if (!suggestions.length && !fields.visitKind) return
       const changes = {}
       for (const { key, value } of suggestions) changes[key] = value
-      item.doc = await store.saveDoc({
+      const draft = {
         id, ...changes, status: 'todo', autoKeys: Object.keys(changes),
         visitId, visitMode: visitId ? 'manual' : 'auto'
-      })
+      }
+      if (fields.visitKind) draft.visitKind = fields.visitKind
+      item.doc = await store.saveDoc(draft)
     } catch (error) {
       if (!job.cancelled) {
         item.error = item.recognition ? '原件已保存，自动填入的草稿未保存。' : error.message || '识别失败，可手动填写。'

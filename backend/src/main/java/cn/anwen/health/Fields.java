@@ -8,6 +8,7 @@ import static cn.anwen.health.Failure.*;
 
 final class Fields {
     static final List<String> TYPES = List.of("检验","检查","病历","处方","票据","其他");
+    static final List<String> KINDS = List.of("门诊","住院","体检");
     static final List<String> KEYS = List.of("title","type","date","org","dept","examName");
     static final String UNKNOWN = "原件未注明";
 
@@ -43,6 +44,8 @@ final class Fields {
                     (result.has("type") && !report(str(result, "type"))))) continue;
             result.put(key, value);
         }
+        String kind = str(input, "visitKind").strip();
+        if (KINDS.contains(kind)) result.put("visitKind", kind);
         return result;
     }
 
@@ -53,7 +56,7 @@ final class Fields {
         String kind = str(fields, "kind"), org = text(fields, "org"), dept = text(fields, "dept");
         String start = str(fields, "start"), time = kind.equals("住院") ? "" : text(fields, "time");
         String end = kind.equals("住院") ? text(fields, "end") : "";
-        require(List.of("门诊","住院","体检").contains(kind));
+        require(KINDS.contains(kind));
         check(!org.isBlank() && (kind.equals("体检") || !dept.isBlank()) && date(start),
                 400, "请填写机构、科室和有效的就诊日期。");
         check(end.isEmpty() || (date(end) && end.compareTo(start) >= 0), 400, "出院日期无效或早于入院日期。");
@@ -72,18 +75,6 @@ final class Fields {
         }
         check(tags.size() <= 10,400,"单次就诊最多关联 10 个标签。");
         return visit;
-    }
-
-    static String inferredVisitKind(String title, String org, String dept, String examName) {
-        String t = UNKNOWN.equals(title) ? "" : title;
-        String o = UNKNOWN.equals(org) ? "" : org;
-        String d = UNKNOWN.equals(dept) ? "" : dept;
-        String e = UNKNOWN.equals(examName) ? "" : examName;
-        if (t.contains("体检") || e.contains("体检") || o.contains("体检") || o.contains("健康管理中心") ||
-                d.contains("体检") || d.contains("健康管理中心") || d.matches("健康管理[部科]?")) {
-            return "体检";
-        }
-        return "门诊";
     }
 
     // null means no match, empty means ambiguous or incomplete; only the first may create a visit.
