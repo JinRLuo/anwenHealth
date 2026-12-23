@@ -17,7 +17,7 @@ Page({
       const saved = options.id ? store.getVisit(options.id) : null
       if (options.id && !saved) throw new Error('未找到就诊。')
       const visit = saved
-        ? { tags: [], note: '', ...saved, tags: Array.isArray(saved.tags) ? [...saved.tags] : [] }
+        ? { ...saved, note: saved.note || '', tags: Array.isArray(saved.tags) ? [...saved.tags] : [] }
         : { ...this.data.visit, tags: [] }
       if (options.id) wx.setNavigationBarTitle({ title: '编辑就诊' })
       else if (isDate(options.date)) visit.start = options.date

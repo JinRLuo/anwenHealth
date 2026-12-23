@@ -2,7 +2,7 @@
 .stay { background: linear-gradient(120deg,#224b74,#3578a0); }
 .checkup { background: linear-gradient(120deg,#7a4f11,#b37a22); }
 .kind { background: rgba(255,255,255,.17); border-radius: 14rpx; padding: 4rpx 14rpx; margin-right: 14rpx; }
-.edit { min-height: 80rpx; font-size: 26rpx; margin-left: 22rpx; }
+.edit { flex-shrink: 0; white-space: nowrap; min-height: 80rpx; padding: 0 12rpx; font-size: 26rpx; margin-left: 22rpx; }
 .visit .icon { width: 30rpx; height: 30rpx; margin-right: 10rpx; }
 .hospital { font-size: 40rpx; font-weight: 600; word-break: break-all; margin: 12rpx 0 16rpx; }
 .date { font-size: 25rpx; color: #eefffd; }

@@ -1,6 +1,6 @@
 const store = require('../../services/store')
 const { onShareAppMessage } = require('../../services/share')
-const { showDetail } = require('../../services/navigation')
+const { showDetail, notify } = require('../../services/navigation')
 const { documentTitle } = require('../../services/timeline')
 
 function describeDate(visit, doc) {
@@ -44,7 +44,12 @@ Page({
   },
   choose(e) { this.filter(e.currentTarget.dataset.type) },
   open(e) { showDetail('document', e.currentTarget.dataset.id) },
-  edit() { wx.navigateTo({ url: '/pages/visit-edit/index?id=' + this.id }) },
+  edit() {
+    const url = '/pages/visit-edit/index?id=' + encodeURIComponent(this.id)
+    const fallback = () => wx.redirectTo({ url, fail: () => notify(new Error('无法打开编辑页面，请重试。')) })
+    if (typeof getCurrentPages === 'function' && getCurrentPages().length >= 10) fallback()
+    else wx.navigateTo({ url, fail: fallback })
+  },
   attach() { wx.navigateTo({ url: '/pages/import/index?visitId=' + this.id }) },
   bind() { wx.navigateTo({ url: '/pages/bind/index?visitId=' + this.id }) },
   queue() { wx.navigateTo({ url: '/pages/queue/index?visitId=' + this.id }) }
