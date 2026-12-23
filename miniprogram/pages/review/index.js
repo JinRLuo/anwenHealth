@@ -51,7 +51,7 @@ Page({
         if (recognition) this.showRecognition(recognition)
         if (error) this.setData({ ocrError: error })
       })
-      if (options.auto === '1' && !doc.autoKeys && !doc.typeChosen &&
+      if ((options.auto === '1' || doc.ocrTask) && !doc.autoKeys && !doc.typeChosen &&
           !doc.title && !doc.org && !doc.dept && !doc.examName && !doc.date && !doc.dateUnknown) {
         return this.runRecognition(true)
       }
@@ -192,7 +192,7 @@ Page({
 
   async runRecognition(automatic) {
     if (!store.cloud || !this.data.ready || this.data.recognizing || this.saving || this.closed) return
-    const job = this.ocrJob = { edited: automatic ? new Set() : null }
+    const job = this.ocrJob = { edited: automatic ? new Set() : null, taskId: this.doc.ocrTask }
     this.setData({ recognizing: true, ocrError: '' })
     try {
       const { text, fields } = await store.recognize(this.doc.id, job)
@@ -213,6 +213,7 @@ Page({
     } catch (error) {
       if (this.ocrJob === job) this.setData({ ocrError: error.message || '识别失败，可手工整理。' })
     } finally {
+      if (!job.cancelled && job.taskId) delete this.doc.ocrTask
       if (this.ocrJob === job) {
         this.ocrJob = null
         this.setData({ recognizing: false })
@@ -220,8 +221,16 @@ Page({
     }
   },
 
-  cancelRecognition() {
+  cancelRecognition(event) {
     if (!this.ocrJob) return
+    // Leaving the page stops polling only. An explicit tap also cancels the server task.
+    if (event && this.ocrJob.taskId) {
+      store.cancelOcr(this.doc.id, this.ocrJob.taskId).then(() => {
+        delete this.doc.ocrTask
+      }).catch(() => {
+        if (!this.closed) this.setData({ ocrError: '未能确认取消，后台任务可能继续。' })
+      })
+    }
     this.ocrJob.cancelled = true
     if (this.ocrJob.task) this.ocrJob.task.abort()
     this.ocrJob = null

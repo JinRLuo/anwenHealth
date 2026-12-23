@@ -190,3 +190,61 @@ test('动态配额、邀请码随登录上报及会员虚拟支付购买与状�
   wx.requestVirtualPayment = ({ fail }) => fail({ errCode: -2, errMsg: 'requestVirtualPayment:fail cancel' })
   await assert.rejects(client.purchase(), { code: 'CANCEL' })
 })
+
+test('后台识别仅在服务声明支持时入队，轮询不重复提交原件，原文过期仍能核对字段', async t => {
+  const client = setup(t)
+  const files = require('../../miniprogram/services/local-files')
+  t.mock.method(files, 'inspect', () => ({ ext: 'jpg', size: 32 }))
+  const paths = []
+  const taskId = 'b'.repeat(64)
+  wx.uploadFile = ({ success }) => success({ statusCode: 201, data: { ext: 'jpg', size: 32, ticket: 'upload' } })
+  wx.request = ({ url, method, data, success }) => {
+    const path = url.split('/v1/')[1]
+    paths.push(method + ' ' + path)
+    const ok = data => success({ statusCode: 200, data })
+    if (path === 'login') return ok({ token: 'session', account: 'owner', asyncOcr: true })
+    if (path === 'archive' && method === 'GET') return ok({ revision: 2, docs: [], visits: [] })
+    if (path === 'archive') {
+      assert.equal(data.input.autoOcr, 'qwen')
+      const doc = { id: 'd3', status: 'todo', ocrTask: taskId }
+      return ok({ state: { revision: 3, docs: [doc], visits: [] }, result: { doc, ocrTask: taskId } })
+    }
+    if (method === 'DELETE') return ok({ ok: true })
+    return ok({ phase: 'done', text: '', fields: { title: '示例报告', visitId: 'v2' } })
+  }
+  await client.refresh()
+  assert.equal(client.supportsBackgroundOcr(), true)
+  const result = await client.importFile({ path: 'wxfile://tmp/test', source: '相册', autoOcr: true })
+  assert.equal(result.ocrTask, taskId)
+  assert.deepEqual(await client.recognize('d3', { taskId }), { text: '', fields: { title: '示例报告' } })
+  await client.cancelOcr('d3', taskId)
+  assert.equal(client.getDoc('d3').ocrTask, undefined)
+  assert.deepEqual(paths.slice(3), ['GET ocr/d3?task=' + taskId, 'DELETE ocr/d3?task=' + taskId])
+})
+
+test('同版本复用内存档案并更新空间，有后台识别时仍刷新整份草稿', async t => {
+  const client = setup(t)
+  const headers = []
+  const snapshot = { revision: 3, visits: [], docs: [{ id: 'd1', title: '旧标题', status: 'todo' }] }
+  wx.request = ({ url, header, success }) => {
+    if (url.endsWith('/login')) return success({ statusCode: 200, data: { token: 'x', account: 'a', conditionalArchive: true } })
+    headers.push(header['X-Anwen-Revision'])
+    const data = headers.length === 2
+      ? { revision: 3, unchanged: true, storageBytes: 42, account: { member: true } }
+      : structuredClone(snapshot)
+    success({ statusCode: 200, data })
+  }
+  await client.refresh()
+  await client.refresh()
+  assert.equal(client.getDoc('d1').title, '旧标题')
+  assert.equal(client.storageBytes(), 42)
+  assert.equal(client.account().member, true)
+  snapshot.revision++
+  snapshot.docs[0].ocrTask = 'x'
+  await client.refresh()
+  delete snapshot.docs[0].ocrTask
+  snapshot.docs[0].title = '识别完成'
+  await client.refresh()
+  assert.deepEqual(headers, [undefined, '3', '3', undefined])
+  assert.equal(client.getDoc('d1').title, '识别完成')
+})

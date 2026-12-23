@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore the Anwen session ACL after an independent Redis restart
+After=docker.service
+ConditionPathExists=/etc/anwen/java-live
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+ExecStart=/usr/bin/bash /opt/anwen/java/redis-acl.sh

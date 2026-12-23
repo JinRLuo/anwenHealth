@@ -7,7 +7,7 @@ const { onShareAppMessage } = require('../../services/share')
 Page({
   onShareAppMessage,
   data: {
-    cloud: false,
+    cloud: false, backgroundOcr: false,
     sources: intake.sources,
     batchLimit: intake.batchLimit, fileLimit,
     visit: '', phase: 'idle', error: '', file: null,
@@ -16,7 +16,7 @@ Page({
 
   onLoad(options) {
     this.visitId = options.visitId || ''
-    this.setData({ cloud: Boolean(store.cloud) })
+    this.setData({ cloud: Boolean(store.cloud), backgroundOcr: Boolean(store.supportsBackgroundOcr && store.supportsBackgroundOcr()) })
     if (this.visitId) {
       try {
         const visit = store.getVisit(this.visitId)
@@ -108,8 +108,9 @@ Page({
     if (this.closed || !this.items || this.data.phase === 'uploading') return
     this.setData({ phase: 'uploading', error: '' })
     this.skipAI = false
+    this.cancelPending = false
     const single = this.items.length === 1
-    // 上传下一份时可同时识别上一份。服务端一次只识别一份，档案写入由 store 排队。
+    // 新服务在保存时排队，旧服务仍逐份发起识别。草稿写入由 store 排队。
     let recognition = Promise.resolve()
     for (const item of this.items) {
       if (this.closed) return
@@ -120,7 +121,9 @@ Page({
       let result
       try {
         const { path, name } = item.file
-        result = await store.importFile({ path, name, source: item.source, visitId: this.visitId })
+        const upload = { path, name, source: item.source, visitId: this.visitId }
+        if (this.data.backgroundOcr && !this.skipAI) upload.autoOcr = true
+        result = await store.importFile(upload)
       } catch (error) {
         if (this.closed) return
         item.state = error.code === 'UPLOAD_LIMIT' ? 'invalid' : 'retry'
@@ -132,8 +135,10 @@ Page({
         }
         continue
       }
-      if (this.closed) return
       const { doc, duplicate } = result
+      item.taskId = result.ocrTask
+      if (item.taskId && this.cancelPending) this.cancelTask(doc.id, item.taskId)
+      if (this.closed) return
       const auto = !duplicate && doc.status === 'todo' && Boolean(store.cloud) && !this.skipAI
       if (single) {
         if (duplicate) return this.showDuplicate(doc)
@@ -156,7 +161,7 @@ Page({
     if (this.closed) return
     item.state = 'saved'
     if (this.skipAI) return
-    const job = this.ocrJob = {}
+    const job = this.ocrJob = { taskId: item.taskId }
     item.state = 'recognizing'
     this.renderBatch()
     try {
@@ -184,8 +189,20 @@ Page({
     }
   },
 
+  cancelTask(id, taskId) {
+    store.cancelOcr(id, taskId).catch(() => {
+      if (!this.closed) this.setData({ error: '未能确认取消，后台任务可能继续。' })
+    })
+  },
+
   skipRecognition() {
     this.skipAI = true
+    if (!this.closed) {
+      this.cancelPending = true
+      for (const item of this.items || []) {
+        if (item.taskId && ['queued', 'recognizing'].includes(item.state)) this.cancelTask(item.doc.id, item.taskId)
+      }
+    }
     if (this.ocrJob) {
       this.ocrJob.cancelled = true
       if (this.ocrJob.task) this.ocrJob.task.abort()

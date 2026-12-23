@@ -1,0 +1,26 @@
+# Disposable fixtures for IntegrationTest only. No host data mounts.
+name: anwen-java-test
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: anwen_test
+      MYSQL_USER: anwen_test
+      MYSQL_PASSWORD: anwen_local_test
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=64M"]
+    ports: ["127.0.0.1:23306:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h127.0.0.1 -uanwen_test anwen_test -e "SELECT 1"']
+      interval: 3s
+      retries: 30
+  redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--requirepass", "anwen_local_test"]
+    ports: ["127.0.0.1:26379:6379"]
+    tmpfs: [/data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=anwen_local_test redis-cli ping | grep PONG"]
+      interval: 3s
+      retries: 20

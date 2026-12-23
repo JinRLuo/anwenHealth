@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted Anwen MySQL index backup
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/anwen/java/mysql-backup.sh
+TimeoutStartSec=180
+UMask=0077
+MemoryMax=320M
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=yes

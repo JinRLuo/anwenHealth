@@ -808,3 +808,27 @@ test('从住院导入会话 PDF，临时文件失效后手工核对归档，能�
   assert.deepEqual(find().map(row => row.id), [savedVisit.id])
   assert.equal(store.getVisit(savedVisit.id).end, visit.end)
 })
+
+test('离开页面只暂停后台任务轮询，只有点取消才通知服务端', async t => {
+  const taskId = 'a'.repeat(64)
+  const previous = { cloud: store.cloud, cancelOcr: store.cancelOcr, recognize: store.recognize }
+  t.after(() => Object.assign(store, previous))
+  store.cloud = true
+  store.cancelOcr = t.mock.fn(async () => {})
+  store.recognize = t.mock.fn((_id, job) => {
+    assert.equal(job.taskId, taskId)
+    return new Promise(resolve => { job.task = { abort: () => resolve({ text: '', fields: {} }) } })
+  })
+  t.mock.method(store, 'getDoc', () => ({ ...draft, ocrTask: taskId }))
+  t.mock.method(store, 'pathFor', () => '')
+  t.mock.method(store, 'listVisits', () => [])
+  const first = mount('review', { id: draft.id })
+  first.onUnload()
+  await first.loaded
+  assert.equal(store.cancelOcr.mock.callCount(), 0)
+  const second = mount('review', { id: draft.id })
+  second.cancelRecognition(event())
+  await second.loaded
+  assert.equal(store.cancelOcr.mock.callCount(), 1)
+  assert.deepEqual(store.cancelOcr.mock.calls[0].arguments, [draft.id, taskId])
+})

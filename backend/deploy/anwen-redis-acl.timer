@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Anwen Redis session ACL
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

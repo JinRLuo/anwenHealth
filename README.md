@@ -8,7 +8,7 @@
 
 新上传的 JPG、PNG 和 PDF（含扫描件）会自动由 AI 识别并填入待整理草稿。图片和整份 PDF 原件都交给阿里云百炼 `qwen3.5-ocr`，单份上限 10 MB，PDF 最多识别 50 页。检查、检验名称与科室分别保存，归档后可按项目名搜索。识别全文不落库，识别失败仍可手动整理。
 
-请先按[服务端部署与恢复说明](./server/README.md)配置两个域名、服务端和微信后台。未部署时云端读写不可用。
+当前线上服务已切换为 [Java 后端（Spring Boot、MySQL、Redis）](./backend/README.md)，过渡期保留原 [Node.js 与 SQLite 说明](./server/README.md)供参考。新旧接口保持兼容，两个后端不可同时承接真实写入。
 
 [开发与验证说明](./docs/miniprogram/development.md) · [功能和交互设计](./docs/miniprogram/README.md)
 

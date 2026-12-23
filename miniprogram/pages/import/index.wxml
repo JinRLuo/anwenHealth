@@ -29,7 +29,7 @@
         <text class="link">已新增 {{saved}} 份</text>
       </view>
       <view wx:if="{{phase === 'uploading'}}" class="between batch-note">
-        <text class="muted fill">可先核对已完成的资料。返回上页会中止剩余任务。</text>
+        <text class="muted fill">{{backgroundOcr ? '离开会停止后续上传，已提交的识别会在后台继续。' : '可先核对已完成的资料。返回上页会中止剩余任务。'}}</text>
         <button wx:if="{{recognizing}}" class="link" bindtap="skipRecognition">跳过剩余识别</button>
       </view>
       <view wx:else class="muted batch-note">点开资料核对并归档，也可稍后在「待整理」中继续。</view>

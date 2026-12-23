@@ -119,6 +119,11 @@ jobs:
             -o UserKnownHostsFile=~/.ssh/known_hosts \
             "${DEPLOY_USER}@${DEPLOY_HOST}" '
             set -euo pipefail
+            if test -e /etc/anwen/java-live; then
+              cat >/dev/null
+              echo "Java backend active. Skipping legacy Node deployment."
+              exit 0
+            fi
             BACKUP=$(mktemp -d /tmp/anwen-rollback.XXXXXX)
             mkdir -p "$BACKUP/server" "$BACKUP/miniprogram/services"
             cp -a /opt/anwen/server/*.js /opt/anwen/server/package*.json "$BACKUP/server/"

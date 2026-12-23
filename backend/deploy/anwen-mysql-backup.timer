@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up Anwen MySQL every six hours
+
+[Timer]
+OnCalendar=*-*-* 03,09,15,21:15:00
+RandomizedDelaySec=3m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

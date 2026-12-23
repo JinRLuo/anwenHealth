@@ -90,7 +90,9 @@ function remoteStore() {
   }
 
   async function send(method, path, options, job) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let renewed = false, busy = 0
+    while (true) {
+      if (job && job.cancelled) throw new Error('识别已停止。')
       if (!session || !session.token) {
         if (!signingIn) signingIn = login().finally(() => { signingIn = null })
         await signingIn
@@ -99,10 +101,18 @@ function remoteStore() {
       const origin = method === 'uploadFile' ? origins.upload : origins.api
       const res = await call(method, {
         url: origin + path, timeout: 15000, ...options,
-        header: { Authorization: 'Bearer ' + token }
+        header: { ...options.header, Authorization: 'Bearer ' + token }
       }, job)
-      if (res.statusCode === 401 && !attempt) {
+      if (res.statusCode === 401 && !renewed) {
+        renewed = true
         if (session.token === token) session.token = ''
+        continue
+      }
+      // A rejected upload has no ticket. Never replay a write after a network timeout.
+      if (res.statusCode === 429 && busy < 2 &&
+          (method === 'uploadFile' || method === 'downloadFile' || options.method === 'GET')) {
+        busy++
+        await new Promise(resolve => setTimeout(resolve, 1200 * busy + Math.random() * 800))
         continue
       }
       if (method === 'downloadFile' && res.statusCode === 200 && res.tempFilePath) return res.tempFilePath
@@ -171,7 +181,14 @@ function remoteStore() {
 
   function refresh() {
     return serial(async () => {
-      accept(await send('request', '/v1/archive', { method: 'GET' }))
+      // Background OCR enriches a draft without changing the user's revision.
+      const canReuse = session && session.conditionalArchive && state && !state.docs.some(doc => doc.ocrTask)
+      const header = canReuse ? { 'X-Anwen-Revision': String(state.revision) } : {}
+      const next = await send('request', '/v1/archive', { method: 'GET', header })
+      if (next.unchanged) {
+        if (!canReuse || next.revision !== state.revision) throw new Error(networkError)
+        accept({ ...state, storageBytes: next.storageBytes, account: next.account })
+      } else accept(next)
       migration = null
       if (state.revision !== 1) return
       let local
@@ -205,8 +222,30 @@ function remoteStore() {
 
   const archive = createArchive({ load })
   const write = (action, input) => serial(() => commit(action, input))
+  const taskPath = (id, task) => '/v1/ocr/' + id + '?task=' + encodeURIComponent(task)
+
+  async function pollRecognition(id, job) {
+    const path = taskPath(id, job.taskId)
+    for (let attempt = 0; attempt < 90 && !job.cancelled; attempt++) {
+      const result = await send('request', path, { method: 'GET' }, job)
+      if (result.phase === 'done') return result
+      if (result.phase !== 'queued' && result.phase !== 'running') {
+        throw new Error(result.error || '识别未完成，请重试或手动填写。')
+      }
+      await new Promise(resolve => setTimeout(resolve, attempt < 5 ? 2000 : 5000))
+    }
+    throw new Error(job.cancelled ? '识别已停止。' : '后台仍在识别，请稍后到待整理查看。')
+  }
+
   return {
     cloud: true, refresh, refreshAccount, purchase,
+    supportsBackgroundOcr: () => Boolean(session && session.asyncOcr),
+    async cancelOcr(id, task) {
+      if (!task) return
+      await send('request', taskPath(id, task), { method: 'DELETE' })
+      const doc = state && state.docs.find(item => item.id === id)
+      if (doc && doc.ocrTask === task) delete doc.ocrTask
+    },
     account: () => info || null,
     storageBytes() {
       const { docs, storageBytes } = load()
@@ -221,12 +260,14 @@ function remoteStore() {
     removeDoc: id => write('removeDoc', id),
     restoreDoc: id => write('restoreDoc', id),
     purgeDoc: id => write('purgeDoc', id),
-    importFile({ path, name, source, visitId }) {
+    importFile({ path, name, source, visitId, autoOcr }) {
       return serial(async () => {
         load()
         if (visitId) archive.requireVisit(visitId)
         const ticket = await stage(path)
-        return commit('importFile', { ticket, name, source, visitId })
+        const input = { ticket, name, source, visitId }
+        if (autoOcr && session.asyncOcr) input.autoOcr = 'qwen'
+        return commit('importFile', input)
       })
     },
     migrate(progress) {
@@ -259,10 +300,12 @@ function remoteStore() {
     async recognize(id, job = {}) {
       if (!archive.getDoc(id)) throw new Error('资料已移除。')
       if (job.cancelled) throw new Error('识别已停止。')
-      const { text, fields } = await send('request', '/v1/ocr/' + id + '?provider=qwen',
-        { method: 'POST', timeout: 60000 }, job)
+      const { text, fields } = job.taskId ? await pollRecognition(id, job) :
+        await send('request', '/v1/ocr/' + id + '?provider=qwen', { method: 'POST', timeout: 60000 }, job)
       if (job.cancelled || !archive.getDoc(id)) throw new Error('识别已停止。')
-      if (typeof text !== 'string' || !text.trim()) throw new Error('未识别到文字，请手动填写。')
+      if (typeof text !== 'string' || (!text.trim() && !(job.taskId && Object.keys(recognizedFields(fields)).length))) {
+        throw new Error('未识别到文字，请手动填写。')
+      }
       return { text, fields: recognizedFields(fields) }
     }
   }
