@@ -53,16 +53,7 @@ class Archives {
         String action = str(body, "action");
         JsonNode value = switch (action) {
             case "saveVisit" -> saveVisit(state, asObject(input));
-            case "removeVisit" -> {
-                String id = input.asText();
-                state.visit(id);
-                check(state.docs.values().stream().noneMatch(d -> id.equals(str(d,"visitId"))),
-                        400, "还有资料关联本次就诊，请先解除关联。请同时检查待整理和最近删除。");
-                rows.db.update("DELETE FROM visits WHERE owner=? AND id=?", owner, id);
-                state.visits.remove(id);
-                state.revision++;
-                yield null;
-            }
+            case "removeVisit" -> { removeVisit(state, input); yield null; }
             case "importFile" -> attach(state, asObject(input), false);
             case "saveDoc" -> saveDoc(state, asObject(input));
             case "bindDocs" -> { bind(state, asObject(input)); yield null; }
@@ -90,6 +81,35 @@ class Archives {
         state.revision++;
         rows.saveVisit(state, visit);
         return visit;
+    }
+
+    private void removeVisit(State state, JsonNode input) {
+        String id = input.isObject() ? str(input, "id") : input.asText();
+        String docsMode = input.isObject() ? str(input, "docs") : "";
+        require(docsMode.isEmpty() || docsMode.equals("delete") || docsMode.equals("todo"));
+        state.visit(id);
+        var linked = state.docs.values().stream().filter(d -> id.equals(str(d, "visitId"))).toList();
+        check(linked.isEmpty() || !docsMode.isEmpty(),
+                400, "还有资料关联本次就诊，请先解除关联。请同时检查待整理和最近删除。");
+        long now = System.currentTimeMillis();
+        for (var doc : linked) {
+            String docId = str(doc, "id");
+            doc.put("visitId", "");
+            doc.remove("visitMode");
+            if (!"trash".equals(str(doc, "status"))) {
+                if (docsMode.equals("delete")) {
+                    doc.put("previousStatus", str(doc, "status")).put("status", "trash").put("deletedAt", now);
+                    rows.db.update("DELETE FROM ocr_tasks WHERE owner=? AND doc=?", state.owner, docId);
+                } else {
+                    doc.put("status", "todo");
+                }
+            }
+            doc.put("updatedAt", Math.max(now, doc.path("updatedAt").asLong() + 1));
+            rows.saveDoc(state, doc);
+        }
+        rows.db.update("DELETE FROM visits WHERE owner=? AND id=?", state.owner, id);
+        state.visits.remove(id);
+        state.revision++;
     }
 
     private ObjectNode saveDoc(State state, ObjectNode input) {

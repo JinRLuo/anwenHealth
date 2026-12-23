@@ -140,13 +140,29 @@ function createArchive(files) {
     return copy(visit)
   }
 
-  function removeVisit(id) {
+  function removeVisit(input, mode) {
+    const id = typeof input === 'string' ? input : input && input.id
+    const docsMode = typeof input === 'string' ? mode : input && input.docs
     requireVisit(id)
     const state = files.load()
-    if (state.docs.some(d => d.visitId === id)) {
+    const hasLinked = state.docs.some(d => d.visitId === id)
+    if (hasLinked && docsMode !== 'delete' && docsMode !== 'todo') {
       throw new ArchiveError('还有资料关联本次就诊，请先解除关联。请同时检查待整理和最近删除。')
     }
-    files.commit({ ...state, visits: state.visits.filter(v => v.id !== id) })
+    const now = Date.now()
+    const docs = hasLinked ? state.docs.map(d => {
+      if (d.visitId !== id) return d
+      if (d.status === 'trash') return { ...d, visitId: '', updatedAt: now }
+      if (docsMode === 'delete') {
+        const next = { ...d, visitId: '', previousStatus: d.status, status: 'trash', deletedAt: now, updatedAt: now }
+        delete next.visitMode
+        return next
+      }
+      const next = { ...d, visitId: '', status: 'todo', updatedAt: now }
+      delete next.visitMode
+      return next
+    }) : state.docs
+    files.commit({ ...state, visits: state.visits.filter(v => v.id !== id), docs })
   }
 
   function replaceDoc(doc, state = files.load()) {

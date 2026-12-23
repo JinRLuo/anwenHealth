@@ -158,14 +158,17 @@ class Gate extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws IOException {
         String path = req.getRequestURI();
         boolean upload = path.equals("/v1/upload");
+        boolean original = path.startsWith("/v1/original/");
         boolean login = path.equals("/v1/login");
-        Semaphore limit = upload ? uploads : path.startsWith("/v1/original/") ? downloads : login ? logins : null;
+        boolean onUploadPort = req.getLocalPort() == config.uploadPort();
+        Semaphore limit = upload ? uploads : original ? downloads : login ? logins : null;
         boolean acquired = false;
         res.setHeader("Cache-Control","private, no-store");
         res.setHeader("X-Content-Type-Options","nosniff");
         try {
-            check(path.startsWith("/v1/") && upload == (req.getLocalPort()==config.uploadPort()) &&
-                    (!upload || req.getMethod().equals("POST")),404,"接口不存在。");
+            boolean allowedPort = original ? req.getMethod().equals("GET")
+                    : (upload ? (onUploadPort && req.getMethod().equals("POST")) : !onUploadPort);
+            check(path.startsWith("/v1/") && allowedPort,404,"接口不存在。");
             if (!login && !path.equals("/v1/wechat/notify"))
                 req.setAttribute("identity",sessions.authorize(req.getHeader("Authorization")));
             // An offline copy must never accept payments, edits, logins or real OCR requests.

@@ -3,7 +3,7 @@ const target = {
   appid: 'wx1778d244b58c1cb4',
   requestdomain: 'https://anwen-api.piuiq.com',
   uploaddomain: 'https://anwen-upload.piuiq.com',
-  downloaddomain: 'https://anwen-api.piuiq.com'
+  downloaddomain: 'https://anwen-upload.piuiq.com'
 }
 
 async function post(path, body) {

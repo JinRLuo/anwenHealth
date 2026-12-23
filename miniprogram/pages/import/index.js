@@ -215,7 +215,7 @@ Page({
   renderBatch(phase = this.data.phase) {
     const labels = {
       waiting: '等待上传', uploading: '正在上传…', retry: '上传失败', invalid: '未上传',
-      queued: this.skipAI ? '待核对' : '等待识别', recognizing: this.skipAI ? '待核对' : 'AI 正在识别…'
+      queued: this.skipAI ? '待核对' : '等待识别', recognizing: this.skipAI ? '待核对' : '正在识别…'
     }
     const rows = this.items.map(({ file, state, error, doc, duplicate, recognition }, index) => {
       let label = labels[state]

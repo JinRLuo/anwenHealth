@@ -51,8 +51,8 @@ test('隐私说明告知自动识别和全文处理，不展示服务商或技�
   entry.privacy()
   const { content, showCancel } = wx.showModal.mock.calls[0].arguments[0]
   assert.match(content, /自动上传.*加密存储.*最近删除/)
-  assert.match(content, /新上传的图片和 PDF 原件.*第三方 AI 服务自动识别.*全文不存入档案/)
-  assert.doesNotMatch(content, /关闭/)
+  assert.match(content, /新上传的图片和 PDF 会自动识别关键信息并填入待整理草稿.*全文不存入档案/)
+  assert.doesNotMatch(content, /第三方|关闭/)
   assert.doesNotMatch(content, providerNames)
   assert.doesNotMatch(content, /OCR|OSS|私有存储|服务器/)
   assert.equal(showCancel, false)
@@ -109,13 +109,15 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       assert.doesNotMatch(preview, /最近就诊|测试医院|wx-button|visit-list/)
       assert.match(JSON.stringify(tree), /最近就诊/)
       assert.match(JSON.stringify(tree), /微信聊天.*拍照.*相册/)
-      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /最多 9 份.*第三方 AI 自动识别/)
+      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /最多 9 份.*自动识别并填入草稿/)
+      assert.doesNotMatch(JSON.stringify(render({ ...state, cloud: true }, {})), /第三方/)
     }
     if (name === 'pages/import/index') {
       const content = JSON.stringify(tree)
       assert.match(content, /微信聊天.*拍照.*相册/)
       assert.match(content, /10 MB/)
-      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /第三方 AI 自动识别.*50 页/)
+      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /自动识别并填入草稿.*50 页/)
+      assert.doesNotMatch(JSON.stringify(render({ ...state, cloud: true }, {})), /第三方/)
       assert.doesNotMatch(content, /checkbox|同意|保存并核对|确认保存/)
       const file = { title: '示例.pdf', pdf: true }
       const uploading = JSON.stringify(render({ ...state, phase: 'uploading', file }, {}))
@@ -176,11 +178,11 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
         autoFields: { title: true, type: true, org: true, dept: true, date: true }, autoCount: 5
       }
       const initial = JSON.stringify(render({ ...state, ready: true, cloud: true, isImage: true }, {}))
-      assert.match(initial, /AI 识别并填入.*第三方 AI 服务.*全文不存入档案/)
-      assert.doesNotMatch(initial, /同意|授权/)
+      assert.match(initial, /智能识别并填入.*自动提取图片中的关键信息.*全文不存入档案/)
+      assert.doesNotMatch(initial, /同意|授权|第三方/)
       const progress = JSON.stringify(render({ ...review, recognizing: true, showText: true }, {}))
-      assert.match(progress, /AI 正在识别并解析资料.*提取医院、科室、日期和检查名称等信息.*取消识别/)
-      assert.doesNotMatch(progress, /点击即同意|再次使用|识别并填入|重试|仅供对照的样本文字|查看识别结果/)
+      assert.match(progress, /正在智能识别并解析资料.*提取医院、科室、日期和检查名称等信息.*取消识别/)
+      assert.doesNotMatch(progress, /点击即同意|重新识别|识别并填入|重试|仅供对照的样本文字|查看识别结果|第三方/)
       const collapsed = JSON.stringify(render(review, {}))
       assert.doesNotMatch(collapsed, /科室或检查名|examName/)
       for (const type of ['检查', '检验']) {
@@ -189,13 +191,13 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
         }, {}))
         assert.match(report, new RegExp(type + '名称.*自动填入.*示例项目.*科室'))
       }
-      assert.match(collapsed, /再次使用 AI 识别/)
+      assert.match(collapsed, /重新识别/)
       const pdf = JSON.stringify(render({ ...review, isImage: false }, {}))
-      assert.match(pdf, /再次使用 AI 识别.*PDF 原件.*第三方 AI 服务/)
-      assert.doesNotMatch(pdf, /仅支持图片|请手动填写/)
+      assert.match(pdf, /重新识别.*PDF 原件.*关键信息/)
+      assert.doesNotMatch(pdf, /仅支持图片|请手动填写|第三方/)
       for (const variant of [{ cloud: false }, { cloud: false, isImage: false }]) {
         const manual = JSON.stringify(render({ ...review, ...variant }, {}))
-        assert.doesNotMatch(manual, /AI 识别|AI 正在|第三方 AI 服务|取消识别/)
+        assert.doesNotMatch(manual, /智能识别|正在智能识别|第三方|取消识别/)
         assert.doesNotMatch(manual, providerNames)
       }
       assert.doesNotMatch(collapsed, /checkbox|勾选/)
@@ -221,7 +223,7 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       assert.match(collapsed, /仅覆盖识别到的字段/)
       assert.doesNotMatch(collapsed + expanded, /采用|useField|field-suggestion|仅供对照"/)
       const retryFailed = JSON.stringify(render({ ...review, ocrError: '识别超时' }, {}))
-      assert.match(retryFailed, /重试 AI 识别.*本次未更新表单.*上次识别结果/)
+      assert.match(retryFailed, /重试智能识别.*本次未更新表单.*上次识别结果/)
       assert.doesNotMatch(initial + progress + collapsed + expanded + retryFailed, providerNames)
       const missing = JSON.stringify(render({
         ...review, form: { ...review.form, org: state.unspecified },

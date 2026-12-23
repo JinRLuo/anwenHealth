@@ -33,7 +33,7 @@
         <image class="icon" src="/assets/{{item.icon}}.svg"/>{{item.label}}
       </button>
     </view>
-    <view wx:if="{{cloud}}" class="ai-hint">图片和 PDF 原件由第三方 AI 自动识别并填入草稿</view>
+    <view wx:if="{{cloud}}" class="ai-hint">图片和 PDF 上传后自动识别并填入草稿</view>
   </view>
 
   <view class="notice" wx:if="{{failed}}">未能读取档案，请稍后重试。</view>

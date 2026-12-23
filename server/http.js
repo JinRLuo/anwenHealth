@@ -78,11 +78,28 @@ function listener(handler, concurrency) {
 function servers(repo, login, ocr = recognize, { payment = virtualPayment(), push = wechatPush() } = {}) {
   let recognizing = false
   let downloads = 0
+  async function sendOriginal(req, res, docId) {
+    const owner = repo.authorize(req.headers.authorization)
+    // Bound in-memory file responses on the shared ECS, including slow readers.
+    check(downloads < 2, '正在读取其他原件，请稍后重试。', 429)
+    downloads++
+    res.once('close', () => { downloads-- })
+    const { bytes, ext } = await repo.original(owner, docId)
+    res.writeHead(200, {
+      'Content-Type': { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png' }[ext],
+      'Content-Length': bytes.length,
+      'Content-Disposition': 'attachment; filename="original.' + ext + '"'
+    })
+    return res.end(bytes)
+  }
+
   const upload = listener(async (req, res) => {
+    const download = /^GET \/v1\/original\/(d[1-9]\d*)$/.exec(req.method + ' ' + req.url)
+    if (download) return sendOriginal(req, res, download[1])
     check(req.url === '/v1/upload' && req.method === 'POST', '接口不存在。', 404)
     const owner = repo.authorize(req.headers.authorization)
     send(res, await repo.stage(owner, await multipart(req)), 201)
-  }, 2)
+  }, 4)
 
   const api = listener(async (req, res) => {
     const route = req.method + ' ' + req.url
@@ -115,19 +132,7 @@ function servers(repo, login, ocr = recognize, { payment = virtualPayment(), pus
       return send(res, { ...response, account: account() })
     }
     const download = /^GET \/v1\/original\/(d[1-9]\d*)$/.exec(route)
-    if (download) {
-      // Bound in-memory file responses on the shared ECS, including slow readers.
-      check(downloads < 2, '正在读取其他原件，请稍后重试。', 429)
-      downloads++
-      res.once('close', () => { downloads-- })
-      const { bytes, ext } = await repo.original(owner, download[1])
-      res.writeHead(200, {
-        'Content-Type': { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png' }[ext],
-        'Content-Length': bytes.length,
-        'Content-Disposition': 'attachment; filename="original.' + ext + '"'
-      })
-      return res.end(bytes)
-    }
+    if (download) return sendOriginal(req, res, download[1])
     const job = /^POST \/v1\/ocr\/(d[1-9]\d*)(\?provider=qwen)?$/.exec(route)
     if (job) {
       // 旧版核对页没有告知用户图片会发送至百炼，不能替旧版切换处理方。

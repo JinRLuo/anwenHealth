@@ -98,7 +98,7 @@ function remoteStore() {
         await signingIn
       }
       const token = session.token
-      const origin = method === 'uploadFile' ? origins.upload : origins.api
+      const origin = (method === 'uploadFile' || method === 'downloadFile') ? origins.upload : origins.api
       const res = await call(method, {
         url: origin + path, timeout: 15000, ...options,
         header: { ...options.header, Authorization: 'Bearer ' + token }
@@ -254,7 +254,7 @@ function remoteStore() {
     listVisits: archive.listVisits, listDocs: archive.listDocs, trashDocs: archive.trashDocs,
     getDoc: archive.getDoc, getVisit: archive.getVisit,
     saveVisit: visit => write('saveVisit', visit),
-    removeVisit: id => write('removeVisit', id),
+    removeVisit: (id, docs) => write('removeVisit', docs ? { id, docs } : id),
     saveDoc: doc => write('saveDoc', doc),
     bindDocs: (visitId, ids) => write('bindDocs', { visitId, ids }),
     removeDoc: id => write('removeDoc', id),

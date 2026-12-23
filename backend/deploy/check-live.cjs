@@ -8,6 +8,7 @@ async function check() {
   const auth = 'Bearer ' + randomBytes(32).toString('hex')
   assert.equal((await call('archive', { headers: { Authorization: auth } })).status, 401)
   assert.equal((await call('upload', { method: 'POST' }, 18788)).status, 401)
+  assert.equal((await call('original/d1', {}, 18788)).status, 401)
   assert.equal((await call('upload', { method: 'POST' })).status, 404)
   assert.equal((await call('account', {}, 18788)).status, 404)
   const login = await call('login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })

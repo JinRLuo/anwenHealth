@@ -158,6 +158,8 @@ test('两端口联调，拒绝错误入口和未授权访问。微信端只向�
     if (req.kind === 'uploadFile') {
       assert.equal(req.server, 'upload')
       assert.deepEqual([...req.body.keys()], ['file'])
+    } else if (req.kind === 'downloadFile') {
+      assert.equal(req.server, 'upload')
     } else {
       assert.equal(req.server, 'api')
       assert.doesNotMatch(req.body || '', /wxfile:|%PDF-|base64|data:image|识别全文/)

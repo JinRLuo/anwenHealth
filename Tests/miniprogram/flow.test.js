@@ -139,3 +139,70 @@ test('页面联调 · 新建体检并关联标签与备注，时间线按标签�
   assert.equal(archive.data.tag, '')
   assert.deepEqual(archive.data.tags, ['年度体检'])
 })
+
+test('删除就诊时可选择一起删除关联资料或仅删就诊并将资料转为待整理', async t => {
+  const fs = fakeFiles()
+  const choices = []
+  global.wx = {
+    env: { USER_DATA_PATH: userDir }, getFileSystemManager: () => fs,
+    setNavigationBarTitle() {}, showToast() {}, pageScrollTo() {},
+    showModal: ({ success }) => success(choices.shift() || { confirm: true }),
+    navigateTo: t.mock.fn(), redirectTo: t.mock.fn(), navigateBack: t.mock.fn(), switchTab: t.mock.fn()
+  }
+  const v1 = store.saveVisit({ kind: '门诊', org: '示例医院', dept: '内科', start: '2026-12-01' })
+  const d1 = (await store.importFile({ path: source.path, name: '报告1.pdf', source: '微信聊天', visitId: v1.id })).doc
+  store.saveDoc({ id: d1.id, title: '血常规', type: '检验', org: '示例医院', dept: '内科', date: '2026-12-01', visitId: v1.id, status: 'ok' })
+
+  // 选择「仅删就诊」：就诊删除，关联资料变为待整理
+  choices.push({ confirm: true }, { confirm: false, cancel: true })
+  const edit1 = mount('visit-edit', { id: v1.id })
+  edit1.remove()
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(store.getVisit(v1.id), null)
+  assert.equal(store.getDoc(d1.id).status, 'todo')
+  assert.equal(store.getDoc(d1.id).visitId, '')
+
+  // 选择「一起删除」：就诊删除，关联资料移入最近删除
+  const v2 = store.saveVisit({ kind: '体检', org: '安和体检', dept: '', start: '2026-12-05' })
+  store.saveDoc({ id: d1.id, title: '体检报告', type: '检查', org: '安和体检', dept: '体检部', date: '2026-12-05', visitId: v2.id, status: 'ok' })
+  choices.push({ confirm: true }, { confirm: true, cancel: false })
+  const edit2 = mount('visit-edit', { id: v2.id })
+  edit2.remove()
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(store.getVisit(v2.id), null)
+  assert.equal(store.getDoc(d1.id), null)
+  assert.equal(store.trashDocs().length, 1)
+  assert.equal(store.trashDocs()[0].visitId, '')
+})
+
+test('云端图片资料进入详情页自动加载缩略图并缓存，点击直接打开大图不重复下载', async t => {
+  const previewImage = t.mock.fn(({ success }) => success && success())
+  global.wx = {
+    setNavigationBarTitle() {}, showLoading() {}, hideLoading() {}, showToast() {},
+    previewImage, openDocument: t.mock.fn()
+  }
+  const imgDoc = { id: 'd99', ext: 'jpg', size: 2048, name: '化验单.jpg', source: '相册', status: 'ok', title: '化验单', org: '示例医院', dept: '检验科', type: '检验', date: '2026-12-10', visitId: '' }
+  const pdfDoc = { ...imgDoc, id: 'd100', ext: 'pdf', name: '体检.pdf' }
+  const previous = { cloud: store.cloud, download: store.download }
+  t.after(() => Object.assign(store, previous))
+  store.cloud = true
+  store.download = t.mock.fn(async doc => '/tmp/cache-' + doc.id + '.' + doc.ext)
+  t.mock.method(store, 'getDoc', id => id === imgDoc.id ? imgDoc : id === pdfDoc.id ? pdfDoc : null)
+  t.mock.method(store, 'listDocs', () => [imgDoc, pdfDoc])
+
+  const page = mount('document', { id: imgDoc.id })
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(page.data.imagePath, '/tmp/cache-d99.jpg')
+  assert.equal(page.data.imageLoading, false)
+  assert.equal(store.download.mock.callCount(), 1)
+
+  await page.original()
+  assert.equal(store.download.mock.callCount(), 1)
+  assert.equal(previewImage.mock.callCount(), 1)
+  assert.equal(previewImage.mock.calls[0].arguments[0].current, '/tmp/cache-d99.jpg')
+
+  const pdfPage = mount('document', { id: pdfDoc.id })
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(pdfPage.data.imagePath, '')
+  assert.equal(store.download.mock.callCount(), 1)
+})

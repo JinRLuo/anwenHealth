@@ -114,16 +114,45 @@ Page({
   },
 
   remove() {
+    const id = this.data.visit.id
+    const linked = store.listDocs().filter(doc => doc.visitId === id)
+    const trashed = store.trashDocs().filter(doc => doc.visitId === id)
+    const run = async docsMode => {
+      try {
+        if (store.cloud) wx.showLoading({ title: '删除中…', mask: true })
+        await store.removeVisit(id, docsMode)
+        wx.navigateBack({ delta: 2, fail: () => wx.switchTab({ url: '/pages/home/index' }) })
+      } catch (error) {
+        notify(error)
+      } finally {
+        if (store.cloud) wx.hideLoading()
+      }
+    }
+    if (!linked.length) {
+      wx.showModal({
+        title: '删除这次就诊？',
+        content: '删除后无法恢复。',
+        confirmText: '删除', confirmColor: '#b63f34',
+        success: result => { if (result.confirm) run(trashed.length ? 'todo' : undefined) }
+      })
+      return
+    }
     wx.showModal({
       title: '删除这次就诊？',
-      content: '仅可删除没有关联资料的就诊，删除后无法恢复。',
-      confirmText: '删除', confirmColor: '#b63f34',
-      success: async result => {
+      content: '本次就诊关联了 ' + linked.length + ' 份资料，删除后就诊记录无法恢复。',
+      confirmText: '继续删除', confirmColor: '#b63f34',
+      success: result => {
         if (!result.confirm) return
-        try {
-          await store.removeVisit(this.data.visit.id)
-          wx.navigateBack({ delta: 2 })
-        } catch (error) { notify(error) }
+        wx.showModal({
+          title: '是否将关联资料一起删除？',
+          content: '选「一起删除」会将关联资料移入最近删除；选「仅删就诊」会保留资料并转为待整理。',
+          confirmText: '一起删除', confirmColor: '#b63f34',
+          cancelText: '仅删就诊',
+          success: choice => {
+            if (choice.confirm) run('delete')
+            else if (choice.cancel) run('todo')
+          }
+        })
       }
     })
   },

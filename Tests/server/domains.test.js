@@ -26,8 +26,9 @@ test('体验版预检使用正式 AppID，分别检查微信三项登记，拒�
   domains.requestdomain.push(origins.api)
   domains.downloaddomain.push(origins.api)
   domains.uploaddomain.push(origins.api)
-  assert.deepEqual(await checkDomains(options), ['uploaddomain'])
+  assert.deepEqual(await checkDomains(options), ['uploaddomain', 'downloaddomain'])
   domains.uploaddomain.push(origins.upload)
+  domains.downloaddomain.push(origins.upload)
   assert.deepEqual(await checkDomains(options), [])
   delete domains.requestdomain
   await assert.rejects(checkDomains(options), /不完整/)

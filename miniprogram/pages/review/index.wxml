@@ -15,7 +15,7 @@
         <view wx:if="{{recognizing}}" class="row ai-progress">
           <image class="ai-icon" src="/assets/ai-sparkles.svg" aria-hidden="true" />
           <view class="fill">
-            <view class="ai-title">AI 正在识别并解析资料</view>
+            <view class="ai-title">正在智能识别并解析资料</view>
             <view class="ai-detail">{{isImage ? '提取医院、科室、日期和检查名称等信息' : '正在读取整份 PDF 并提取报告信息'}}</view>
           </view>
           <button class="link small-btn" bindtap="cancelRecognition">取消识别</button>
@@ -23,10 +23,10 @@
         <block wx:else>
           <button class="{{recognizedText || autoCount ? 'link ai-again' : 'secondary ai-action'}}" bindtap="recognize">
             <image class="ai-icon" src="/assets/ai-sparkles.svg" aria-hidden="true" />
-            {{ocrError ? '重试 AI 识别' : (recognizedText || autoCount ? '再次使用 AI 识别' : 'AI 识别并填入')}}
+            {{ocrError ? '重试智能识别' : (recognizedText || autoCount ? '重新识别' : '智能识别并填入')}}
           </button>
           <view class="muted ai-note">
-            <view>识别时会将{{isImage ? '图片' : 'PDF 原件'}}发送至第三方 AI 服务。</view>
+            <view>自动提取{{isImage ? '图片' : 'PDF 原件'}}中的关键信息，请核对后归档。</view>
             <view>仅覆盖识别到的字段，识别全文不存入档案。</view>
           </view>
         </block>
