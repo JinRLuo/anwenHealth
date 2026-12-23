@@ -1,5 +1,5 @@
 const files = require('./local-files')
-const { createArchive, docTypes, unspecified, copy } = require('./archive')
+const { createArchive, docTypes, visitKinds, unspecified, copy } = require('./archive')
 const local = createArchive(files)
 
 async function importOne({ path, name, source, visitId = '' }) {
@@ -35,7 +35,7 @@ function importFile(input) {
   return task
 }
 
-module.exports = { ...local, docTypes, unspecified, importFile, pathFor: files.pathFor }
+module.exports = { ...local, docTypes, visitKinds, unspecified, importFile, pathFor: files.pathFor }
 
 // Installed on launch, before pages load. A network failure never switches back to local writes.
 module.exports.useServer = () => Object.assign(module.exports, require('./remote').remoteStore())

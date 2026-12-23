@@ -1,33 +1,12 @@
 const store = require('./store')
-const recognitionKey = 'anwen-auto-recognition'
 let skipLegacy = false
-
-function autoRecognitionEnabled() {
-  if (!store.cloud) return false
-  try {
-    // 新安装默认自动识别，升级保留用户主动选择的手动模式。
-    const preference = wx.getStorageSync(recognitionKey) ||
-      wx.getStorageSync('anwen-cloud-consent-v3') || wx.getStorageSync('anwen-cloud-consent-v2')
-    return preference !== 'manual'
-  } catch (_) { return false }
-}
-
-function savePreference(enabled) {
-  try {
-    wx.setStorageSync(recognitionKey, enabled ? 'auto' : 'manual')
-    return true
-  } catch (_) {
-    wx.showToast({ icon: 'none', title: '无法保存选择，请重试' })
-    return false
-  }
-}
 
 async function openTab(page, render) {
   if (!store.cloud) return render()
   page.renderArchive = render
   const request = page.loadingArchive = {}
   try {
-    page.setData({ cloudStep: 'loading', cloudMessage: '加载中…', autoRecognition: autoRecognitionEnabled() })
+    page.setData({ cloudStep: 'loading', cloudMessage: '加载中…', cloud: true })
     const legacy = await store.refresh()
     if (request !== page.loadingArchive) return
     if (legacy && !skipLegacy) {
@@ -47,7 +26,7 @@ const entry = {
   privacy() {
     wx.showModal({
       title: '隐私说明',
-      content: '选中的资料会自动上传并加密存储于个人云空间。默认开启自动识别，新上传的图片和 PDF 原件会发送至第三方 AI 服务，识别结果自动填入待整理草稿，全文不存入档案。可在「我的」关闭，之后可手填或单独识别。移除的资料可在「最近删除」恢复或永久删除。',
+      content: '选中的资料会自动上传并加密存储于个人云空间。新上传的图片和 PDF 原件会发送至第三方 AI 服务自动识别，识别结果自动填入待整理草稿，全文不存入档案，可手动修改或重新识别。移除的资料可在「最近删除」恢复或永久删除。',
       showCancel: false,
       confirmText: '知道了',
       confirmColor: '#007769'
@@ -55,10 +34,6 @@ const entry = {
   },
   connect() {
     return openTab(this, this.renderArchive)
-  },
-  changeRecognition(event) {
-    const enabled = event.detail.value
-    this.setData({ autoRecognition: savePreference(enabled) ? enabled : !enabled })
   },
   skipMigration() {
     wx.showModal({
@@ -89,4 +64,4 @@ const entry = {
   }
 }
 
-module.exports = { openTab, entry, autoRecognitionEnabled }
+module.exports = { openTab, entry }

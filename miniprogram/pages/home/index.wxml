@@ -4,7 +4,7 @@
   <view class="card line-list">
     <view class="line">
       <image class="icon" src="/assets/calendar-plus.svg" aria-hidden="true"/>
-      <view class="fill">记录门诊和住院<view class="muted">记下日期、医院和科室，按时间回看每次就诊。</view></view>
+      <view class="fill">记录门诊、住院和体检<view class="muted">记下日期、医院和科室，按时间回看每次就诊。</view></view>
     </view>
     <view class="line">
       <image class="icon" src="/assets/folder-plus.svg" aria-hidden="true"/>
@@ -33,7 +33,7 @@
         <image class="icon" src="/assets/{{item.icon}}.svg"/>{{item.label}}
       </button>
     </view>
-    <view wx:if="{{autoRecognition}}" class="ai-hint">图片和 PDF 原件由第三方 AI 自动识别并填入草稿</view>
+    <view wx:if="{{cloud}}" class="ai-hint">图片和 PDF 原件由第三方 AI 自动识别并填入草稿</view>
   </view>
 
   <view class="notice" wx:if="{{failed}}">未能读取档案，请稍后重试。</view>
@@ -45,7 +45,7 @@
       </button>
       <button class="quick row" bindtap="createVisit">
         <view class="symbol"><image class="icon" src="/assets/calendar-plus.svg"/></view>
-        <view class="fill"><view class="line-title">记就诊</view><view class="muted">门诊或住院</view></view>
+        <view class="fill"><view class="line-title">记就诊</view><view class="muted">门诊、住院或体检</view></view>
       </button>
     </view>
     <button wx:if="{{unlinked}}" class="orphan between" bindtap="archive" data-intent="unlinked">

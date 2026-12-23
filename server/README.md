@@ -45,7 +45,7 @@ ssh -T aliapp '/opt/anwen/runtime/bin/node --env-file=/etc/anwen/archive.env -' 
 
 - 将北京地域的百炼密钥写入服务端环境变量 `DASHSCOPE_API_KEY`。开发环境使用 `server/.env`，生产环境使用 `/etc/anwen/archive.env`，修改后重启服务。部署包不包含本机配置。密钥留空时识别返回 503，原件上传、预览和手工整理仍然可用。
 - 应用服务器需能通过 HTTPS 访问 `dashscope.aliyuncs.com`。所有识别使用 [Qwen-OCR](https://help.aliyun.com/zh/model-studio/qwen-vl-ocr) 的 `qwen3.5-ocr`。
-- 先部署服务端和共享的 `miniprogram/services/archive.js`，再发布小程序。每份新资料默认触发一次 `POST /v1/ocr/:id?provider=qwen`。首次使用和升级后直接进入小程序，保留用户在本机主动关闭自动识别的设置。重复文件、迁移资料不触发自动识别，支持在核对页主动识别。
+- 先部署服务端和共享的 `miniprogram/services/archive.js`，再发布小程序。每份新资料上传后直接触发一次 `POST /v1/ocr/:id?provider=qwen`。重复文件、迁移资料不触发自动识别，支持在核对页主动识别。
 - 服务端校验归属并解密原件，通过 Chat Completions 发送图片，通过 Responses API 发送整份 PDF。PDF 设置 `store: false`，使用实测可用的 `input_file.file_data` 传入 Base64 和固定文件名 `report.pdf`。该参数尚未在百炼的 Responses 文档列出。服务端不拆页、不转图、不创建临时文件或下载链接。原件内容和内嵌元数据会提交给模型，可能包含个人健康信息。不会额外发送原文件名、账号或档案信息。
 
 ## 数据生命周期

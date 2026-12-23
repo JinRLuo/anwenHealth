@@ -5,7 +5,7 @@
       <view class="rule"></view>
       <text>{{item.monthCount}} 次就诊</text>
     </view>
-    <button class="entry {{item.kind === '住院' ? 'inpatient' : ''}}"
+    <button class="entry {{item.kind === '住院' ? 'inpatient' : item.kind === '体检' ? 'checkup' : ''}}"
       data-id="{{item.id}}" bindtap="openVisit" hover-class="pressed"
       aria-label="{{item.start}} {{item.moment}} {{item.org}} {{item.kind}} {{item.dept}} {{item.stayLabel}} {{item.summary}}">
       <view class="when">
@@ -25,9 +25,13 @@
         </view>
         <view class="description">
           <text class="kind">{{item.kind}}</text>
-          <text class="department">{{item.dept}}</text>
+          <text wx:if="{{item.dept}}" class="department">{{item.dept}}</text>
           <text wx:if="{{item.stayLabel}}" class="stay">{{item.stayLabel}}</text>
         </view>
+        <view wx:if="{{item.tags && item.tags.length}}" class="visit-tags">
+          <text wx:for="{{item.tags}}" wx:for-item="tag" wx:key="*this" class="visit-tag">#{{tag}}</text>
+        </view>
+        <view wx:if="{{!compact && item.note}}" class="note">{{item.note}}</view>
         <view class="summary">
           <image class="files" src="/assets/files.svg" aria-hidden="true"></image>
           <text>{{item.summary}}</text>

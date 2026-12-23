@@ -99,3 +99,43 @@ test('页面联调 · 新建跨月住院、聊天补录、人工核对、按日�
   assert.equal(stay.data.total, 1)
   assert.equal(trash.data.rows.length, 0)
 })
+
+test('页面联调 · 新建体检并关联标签与备注，时间线按标签筛选，编辑移除标签后自动更新', async t => {
+  const fs = fakeFiles()
+  global.wx = {
+    env: { USER_DATA_PATH: userDir }, getFileSystemManager: () => fs,
+    setNavigationBarTitle() {}, showToast() {}, pageScrollTo() {},
+    showModal: ({ success }) => success({ confirm: true }),
+    chooseMessageFile: ({ success }) => success({ tempFiles: [{ ...source, type: 'file' }] }),
+    navigateTo: t.mock.fn(), redirectTo: t.mock.fn(), navigateBack: t.mock.fn()
+  }
+  const edit = mount('visit-edit')
+  assert.deepEqual(edit.data.tagOptions, [])
+  edit.kind(event({ value: '体检' }))
+  edit.update(event({ field: 'org' }, '慈铭体检'))
+  edit.update(event({ field: 'start' }, '2026-12-10'))
+  edit.inputTag(event({}, '年度体检'))
+  edit.addTag()
+  edit.inputTag(event({}, ' 甲状腺 '))
+  edit.update(event({ field: 'note' }, '注意空腹\n明年复查'))
+  await edit.save()
+  const saved = store.listVisits()[0]
+  assert.equal(saved.kind, '体检')
+  assert.equal(saved.dept, '')
+  assert.deepEqual(saved.tags, ['年度体检', '甲状腺'])
+  assert.equal(saved.note, '注意空腹\n明年复查')
+  const detail = mount('visit', { id: saved.id })
+  assert.deepEqual(detail.data.visit.tags, ['年度体检', '甲状腺'])
+  assert.equal(detail.data.visit.note, '注意空腹\n明年复查')
+  const archive = mount('archive')
+  archive.chooseTag(event({ tag: '甲状腺' }))
+  assert.deepEqual(archive.data.rows.map(r => r.id), [saved.id])
+  const second = mount('visit-edit')
+  assert.deepEqual(second.data.tagOptions.map(item => item.name), ['年度体检', '甲状腺'])
+  const editAgain = mount('visit-edit', { id: saved.id })
+  editAgain.toggleTag(event({ tag: '甲状腺' }))
+  await editAgain.save()
+  archive.onShow()
+  assert.equal(archive.data.tag, '')
+  assert.deepEqual(archive.data.tags, ['年度体检'])
+})

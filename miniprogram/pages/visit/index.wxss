@@ -1,10 +1,16 @@
 .visit { background: linear-gradient(120deg,#07574e,#148979); color: #fff; padding: 18rpx 32rpx 34rpx; border-radius: 34rpx; }
 .stay { background: linear-gradient(120deg,#224b74,#3578a0); }
+.checkup { background: linear-gradient(120deg,#7a4f11,#b37a22); }
 .kind { background: rgba(255,255,255,.17); border-radius: 14rpx; padding: 4rpx 14rpx; margin-right: 14rpx; }
 .edit { min-height: 80rpx; font-size: 26rpx; margin-left: 22rpx; }
 .visit .icon { width: 30rpx; height: 30rpx; margin-right: 10rpx; }
 .hospital { font-size: 40rpx; font-weight: 600; word-break: break-all; margin: 12rpx 0 16rpx; }
 .date { font-size: 25rpx; color: #eefffd; }
+.visit-tags { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 20rpx; }
+.visit-tag { background: rgba(255,255,255,.18); color: #fff; font-size: 23rpx; padding: 5rpx 16rpx; border-radius: 999rpx; }
+.note-card { margin-top: 20rpx; margin-bottom: 10rpx; padding: 26rpx 30rpx; }
+.note-label { margin-bottom: 10rpx; font-weight: 500; }
+.note-body { display: block; white-space: pre-wrap; word-break: break-all; font-size: 28rpx; line-height: 1.6; color: #163531; }
 .section-head { margin: 14rpx 0; }
 .filters { flex-wrap: wrap; margin-bottom: 10rpx; }
 .filters button { color: #627976; background: #fff; border-radius: 22rpx; padding: 18rpx 20rpx; margin: 0 10rpx 14rpx 0; font-size: 26rpx; }

@@ -5,8 +5,8 @@ const { documentTitle } = require('../../services/timeline')
 
 function describeDate(visit, doc) {
   if (!doc.date) return '日期未注明'
-  if (doc.date < visit.start) return '就诊前资料'
-  if (visit.kind === '门诊' && doc.date > visit.start) return '就诊后出具'
+  if (doc.date < visit.start) return visit.kind === '体检' ? '体检前资料' : '就诊前资料'
+  if (visit.kind !== '住院' && doc.date > visit.start) return visit.kind === '体检' ? '体检后出具' : '就诊后出具'
   if (visit.end && doc.date > visit.end) return '出院后出具'
   return ''
 }

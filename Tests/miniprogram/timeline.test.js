@@ -1,6 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { buildTimeline, buildDocuments, periodLabel } = require('../../miniprogram/services/timeline')
+const { buildTimeline, buildDocuments, collectTags, periodLabel } = require('../../miniprogram/services/timeline')
 
 const stay = {
   id: 'v1', kind: '住院', start: '2026-11-26', end: '2026-12-02', time: '',
@@ -150,4 +150,58 @@ test('档案页消费首页入口，返回详情后保留筛选，读取异常�
   assert.equal(new Set(ids(page.data.rows)).size, 68)
   page.search({ detail: { value: '原件未注明' } })
   assert.deepEqual(page.data.rows, [])
+})
+
+test('就诊时间线支持体检类型、标签筛选与备注检索，并在档案页联动切换', t => {
+  const checkup = {
+    id: 'v4', kind: '体检', start: '2026-12-15', end: '', time: '08:00',
+    org: '安和体检中心', dept: '', tags: ['年度体检', '甲状腺'], note: '空腹采血，重点复查结节'
+  }
+  const taggedStay = { ...stay, tags: ['甲状腺', '手术'], note: '术后复查提醒' }
+  const taggedMorning = { ...morning, tags: ['复查'], note: '' }
+  const allVisits = [taggedMorning, taggedStay, checkup]
+  assert.deepEqual(collectTags(allVisits), ['甲状腺', '复查', '年度体检', '手术'])
+  assert.deepEqual(ids(buildTimeline(allVisits, docs, { kind: '体检' })), ['v4'])
+  assert.deepEqual(ids(buildTimeline(allVisits, docs, { tag: '甲状腺' })), ['v4', 'v1'])
+  assert.deepEqual(ids(buildTimeline(allVisits, docs, { tag: '甲状腺', kind: '体检' })), ['v4'])
+  assert.deepEqual(ids(buildTimeline(allVisits, docs, { query: '结节' })), ['v4'])
+  assert.deepEqual(ids(buildTimeline(allVisits, docs, { query: '年度体检' })), ['v4'])
+  assert.deepEqual(ids(buildTimeline(allVisits, docs, { tag: '不存在' })), [])
+  const row = buildTimeline(allVisits, docs, { kind: '体检' })[0]
+  assert.deepEqual(row.tags, ['年度体检', '甲状腺'])
+  assert.equal(row.note, '空腹采血，重点复查结节')
+
+  const store = require('../../miniprogram/services/store')
+  let page
+  const app = { globalData: {} }
+  global.Page = config => { page = config }
+  global.getApp = () => app
+  global.wx = { pageScrollTo() {} }
+  t.after(() => { delete global.wx; delete global.getApp; delete global.Page })
+  let currentVisits = allVisits
+  t.mock.method(store, 'listDocs', () => docs)
+  t.mock.method(store, 'listVisits', () => currentVisits)
+  delete require.cache[require.resolve('../../miniprogram/pages/archive/index')]
+  require('../../miniprogram/pages/archive/index')
+  page.setData = patch => Object.assign(page.data, patch)
+  page.onShow()
+  assert.deepEqual(page.data.kinds, ['全部类型', '门诊', '住院', '体检'])
+  assert.deepEqual(page.data.tags, ['甲状腺', '复查', '年度体检', '手术'])
+  page.toggleTags()
+  assert.equal(page.data.tagsOpen, true)
+  page.chooseTag({ currentTarget: { dataset: { tag: '甲状腺' } } })
+  assert.equal(page.data.tagsOpen, false)
+  assert.equal(page.data.tag, '甲状腺')
+  assert.equal(page.data.filtered, true)
+  assert.deepEqual(ids(page.data.rows), ['v4', 'v1'])
+  page.chooseKind({ detail: { value: 3 } })
+  assert.deepEqual(ids(page.data.rows), ['v4'])
+  page.chooseTag({ currentTarget: { dataset: { tag: '甲状腺' } } })
+  assert.equal(page.data.tag, '')
+  assert.deepEqual(ids(page.data.rows), ['v4'])
+  page.chooseTag({ currentTarget: { dataset: { tag: '手术' } } })
+  currentVisits = [checkup]
+  page.onShow()
+  assert.equal(page.data.tag, '')
+  assert.deepEqual(ids(page.data.rows), ['v4'])
 })

@@ -57,7 +57,7 @@
         </button>
       </view>
       <view class="muted">聊天和相册一次最多选 {{batchLimit}} 份。支持 PDF、JPG、PNG，单份不超过 {{fileLimit}}。</view>
-      <view wx:if="{{autoRecognition}}" class="muted">图片和 PDF 原件由第三方 AI 自动识别并填入草稿。每份 PDF 最多识别 50 页。</view>
+      <view wx:if="{{cloud}}" class="muted">图片和 PDF 原件由第三方 AI 自动识别并填入草稿。每份 PDF 最多识别 50 页。</view>
       <view wx:if="{{error && !file}}" class="error-text">{{error}}</view>
     </view>
   </block>

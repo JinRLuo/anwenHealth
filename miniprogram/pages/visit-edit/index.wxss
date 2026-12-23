@@ -5,4 +5,19 @@
 .switch .current.button-hover { background: #f3f9f8; color: #007769; opacity: 1; }
 .choose-time { line-height: 92rpx; }
 .hint { margin-top: 16rpx; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 14rpx; margin-bottom: 16rpx; }
+.tag-chip {
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: #f3f7f6;
+  color: #4b6763;
+  font-size: 26rpx;
+}
+.tag-chip.button-hover { background: #e3f0ed; color: #163531; opacity: 1; }
+.tag-chip.selected { background: #007769; color: #fff; font-weight: 500; }
+.tag-chip.selected.button-hover { background: #006156; color: #fff; opacity: 1; }
+.tag-add button { flex-shrink: 0; font-size: 28rpx; font-weight: 500; }
+.note-head { align-items: baseline; }
+.note-box { padding: 20rpx 22rpx; }
+.note-input { width: 100%; min-height: 150rpx; font-size: 28rpx; line-height: 1.6; }
 .remove { margin-top: 40rpx; padding: 20rpx; }

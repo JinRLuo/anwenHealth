@@ -1,9 +1,9 @@
 <view class="page with-footer">
   <view wx:if="{{!visit}}" class="notice">无法读取这次就诊，请返回档案重试。</view>
   <block wx:else>
-    <view class="visit {{visit.kind === '住院' ? 'stay' : ''}}">
+    <view class="visit {{visit.kind === '住院' ? 'stay' : visit.kind === '体检' ? 'checkup' : ''}}">
       <view class="between">
-        <view class="row fill"><text class="kind">{{visit.kind}}</text><text class="fill">{{visit.dept}}</text></view>
+        <view class="row fill"><text class="kind">{{visit.kind}}</text><text wx:if="{{visit.dept}}" class="fill">{{visit.dept}}</text></view>
         <button class="row edit" bindtap="edit"><image src="/assets/pencil.svg" class="icon"/>编辑</button>
       </view>
       <view class="hospital">{{visit.org}}</view>
@@ -12,6 +12,13 @@
         <text wx:if="{{visit.kind === '住院'}}">{{visit.start}} 入院 → {{visit.end ? visit.end + ' 出院' : '住院中'}}</text>
         <text wx:else>{{visit.start}} {{visit.time}}</text>
       </view>
+      <view wx:if="{{visit.tags && visit.tags.length}}" class="visit-tags">
+        <text wx:for="{{visit.tags}}" wx:key="*this" class="visit-tag"># {{item}}</text>
+      </view>
+    </view>
+    <view wx:if="{{visit.note}}" class="card note-card">
+      <view class="subtle note-label">备注</view>
+      <text class="note-body" user-select="{{true}}">{{visit.note}}</text>
     </view>
     <view class="between section-head"><view class="heading">本次资料 <text class="muted">{{total}} 份</text></view><text class="muted" wx:if="{{total}}">按资料日期</text></view>
     <button class="pending between" wx:if="{{pending}}" bindtap="queue">

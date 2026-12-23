@@ -10,7 +10,7 @@ Page({
   onShareTimeline,
 
   data: {
-    timelinePreview: false,
+    timelinePreview: false, cloud: false,
     sources, batchLimit,
     recent: [], pending: 0, unlinked: 0, failed: false
   },

@@ -2,10 +2,10 @@ const { openTab, entry } = require('../../services/cloud-entry')
 const store = require('../../services/store')
 const { onShareAppMessage } = require('../../services/share')
 const { today } = require('../../services/dates')
-const { buildTimeline, buildDocuments, periodLabel } = require('../../services/timeline')
+const { buildTimeline, buildDocuments, collectTags, periodLabel } = require('../../services/timeline')
 
 const batchSize = 30
-const initialFilters = { query: '', period: '', kindIndex: 0, type: '全部' }
+const initialFilters = { query: '', period: '', kindIndex: 0, tag: '', type: '全部' }
 
 Page({
   ...entry,
@@ -13,11 +13,13 @@ Page({
   data: {
     ...initialFilters,
     mode: 'timeline',
-    kinds: ['全部类型', '门诊', '住院'],
+    kinds: ['全部类型', ...store.visitKinds],
+    tags: [],
     types: ['全部', ...store.docTypes, '未关联'],
     asc: false,
     focusSearch: false,
     calendarOpen: false,
+    tagsOpen: false,
     pickerDate: '',
     today: '',
     periodText: '',
@@ -57,6 +59,9 @@ Page({
       this.setData({ failed: true, rows: [], total: 0 })
       return
     }
+    const tags = collectTags(this._visits)
+    patch.tags = tags
+    if (!intent && this.data.tag && !tags.includes(this.data.tag)) patch.tag = ''
     patch.pending = this._docs.filter(doc => doc.status === 'todo').length
     patch.unlinked = this._docs.filter(doc => doc.status === 'ok' && !doc.visitId).length
     this.updateList(patch, intent ? 0 : this.data.rows.length)
@@ -64,19 +69,20 @@ Page({
   },
 
   updateList(patch, previousLength = 0) {
-    const { mode, kinds, kindIndex, asc, query, period, type, today } = { ...this.data, ...patch }
+    const { mode, kinds, kindIndex, tag, asc, query, period, type, today } = { ...this.data, ...patch }
     const timeline = mode === 'timeline'
     const kind = kindIndex ? kinds[kindIndex] : ''
     const results = timeline
-      ? buildTimeline(this._visits, this._docs, { kind, asc, query, period, today })
+      ? buildTimeline(this._visits, this._docs, { kind, tag, asc, query, period, today })
       : buildDocuments(this._visits, this._docs, { type, query })
     this._results = results
     this.setData({
       ...patch,
       calendarOpen: false,
+      tagsOpen: false,
       pickerDate: period.length === 7 ? period + '-01' : period || today,
       periodText: periodLabel(period),
-      filtered: Boolean(query.trim() || period || kind || type !== '全部'),
+      filtered: Boolean(query.trim() || period || kind || tag || type !== '全部'),
       includesStay: Boolean(period && timeline && results.some(item =>
         item.kind === '住院' && !item.start.startsWith(period))),
       rows: results.slice(0, batchSize),
@@ -124,7 +130,11 @@ Page({
   },
 
   toggleCalendar() {
-    this.setData({ calendarOpen: !this.data.calendarOpen })
+    this.setData({ calendarOpen: !this.data.calendarOpen, tagsOpen: false })
+  },
+
+  toggleTags() {
+    this.setData({ tagsOpen: !this.data.tagsOpen, calendarOpen: false })
   },
 
   choosePeriod(event) {
@@ -138,6 +148,11 @@ Page({
 
   chooseKind(event) {
     this.updateList({ kindIndex: Number(event.detail.value) })
+  },
+
+  chooseTag(event) {
+    const tag = event.currentTarget.dataset.tag || ''
+    this.updateList({ tag: tag === this.data.tag ? '' : tag })
   },
 
   sort() {

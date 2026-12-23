@@ -9,7 +9,7 @@ Page({
   onShareAppMessage,
   data: {
     failed: false, trash: 0, pending: 0, saved: 0, visits: 0,
-    size: '', storageLimit, member: false, cloud: false
+    size: '', storageLimit, member: false
   },
   onShow() {
     return openTab(this, () => {
@@ -24,8 +24,7 @@ Page({
           pending: docs.filter(d => d.status === 'todo').length,
           size: formatBytes(bytes),
           storageLimit: account ? formatBytes(account.quota) : storageLimit,
-          member: Boolean(account && account.member),
-          cloud: Boolean(store.cloud)
+          member: Boolean(account && account.member)
         })
       } catch (_) { this.setData({ failed: true }) }
     })

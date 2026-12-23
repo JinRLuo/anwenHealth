@@ -59,6 +59,7 @@
   box-shadow: 0 0 0 2rpx #008575;
 }
 .inpatient .dot { background: #2566b6; box-shadow: 0 0 0 2rpx #2566b6; }
+.checkup .dot { background: #c27803; box-shadow: 0 0 0 2rpx #c27803; }
 .details {
   flex: 1;
   min-width: 0;
@@ -83,7 +84,26 @@
   margin-right: 12rpx;
 }
 .inpatient .kind { background: #e9f1fd; color: #215ca9; }
+.checkup .kind { background: #fff3df; color: #886017; }
 .department { margin-right: 12rpx; max-width: 100%; }
+.visit-tags { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 10rpx; }
+.visit-tag {
+  border-radius: 10rpx;
+  background: #f0f6f4;
+  color: #3f6660;
+  padding: 2rpx 12rpx;
+  font-size: 22rpx;
+}
+.note {
+  margin-top: 10rpx;
+  color: #4f6965;
+  font-size: 24rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .stay, .summary { color: #607974; font-size: 24rpx; }
 .summary { margin-top: 12rpx; }
 .files { width: 28rpx; height: 28rpx; margin-right: 10rpx; flex-shrink: 0; }

@@ -1,12 +1,19 @@
 const { isDate, today, withinVisit } = require('./dates')
 
 const docTypes = ['检验', '检查', '病历', '处方', '票据', '其他']
+const visitKinds = ['门诊', '住院', '体检']
 const unspecified = '原件未注明'
 const fieldNames = {
   title: '资料名称', type: '资料类型', date: '资料日期', org: '医院或机构', dept: '科室', examName: '检查名称'
 }
 const isReport = type => type === '检查' || type === '检验'
-const copy = item => item && (item.autoKeys ? { ...item, autoKeys: [...item.autoKeys] } : { ...item })
+const copy = item => {
+  if (!item) return item
+  const next = { ...item }
+  if (item.autoKeys) next.autoKeys = [...item.autoKeys]
+  if (item.tags) next.tags = [...item.tags]
+  return next
+}
 
 // 服务端和小程序共用识别白名单。就诊归属和归档状态只能由档案流程决定。
 function recognizedFields(input) {
@@ -65,6 +72,30 @@ function createArchive(files) {
     return result
   }
 
+  function noteText(value) {
+    const result = typeof value === 'string' ? value.trim() : ''
+    if (result.length > 500) throw new ArchiveError('备注最多填写 500 个字符。')
+    return result
+  }
+
+  function normalizeTags(value) {
+    if (value == null || value === '') return []
+    if (!Array.isArray(value)) throw new ArchiveError('标签格式有误。')
+    const tags = []
+    const seen = new Set()
+    for (const raw of value) {
+      if (typeof raw !== 'string') throw new ArchiveError('标签格式有误。')
+      const tag = raw.trim()
+      if (!tag) continue
+      if (tag.length > 20) throw new ArchiveError('每个标签最多 20 个字符。')
+      if (seen.has(tag)) continue
+      seen.add(tag)
+      tags.push(tag)
+    }
+    if (tags.length > 10) throw new ArchiveError('单次就诊最多关联 10 个标签。')
+    return tags
+  }
+
   function requireVisit(id) {
     const visit = getVisit(id)
     if (!visit) throw new ArchiveError('这次就诊已不存在，请重新选择。')
@@ -77,16 +108,22 @@ function createArchive(files) {
     const { kind, start } = fields
     const org = text(fields.org)
     const dept = text(fields.dept)
-    const time = kind === '门诊' ? text(fields.time) : ''
+    const time = kind === '住院' ? '' : text(fields.time)
     const end = kind === '住院' ? text(fields.end) : ''
-    if (kind !== '门诊' && kind !== '住院') throw new ArchiveError('请选择就诊类型。')
-    if (!org || !dept || !isDate(start)) throw new ArchiveError('请填写医院、科室和有效的就诊日期。')
+    const tags = normalizeTags(fields.tags)
+    const note = noteText(fields.note)
+    if (!visitKinds.includes(kind)) throw new ArchiveError('请选择就诊类型。')
+    if (kind === '体检') {
+      if (!org || !isDate(start)) throw new ArchiveError('请填写体检机构和有效的体检日期。')
+    } else if (!org || !dept || !isDate(start)) {
+      throw new ArchiveError('请填写医院、科室和有效的就诊日期。')
+    }
     if (end && (!isDate(end) || end < start)) throw new ArchiveError('出院日期无效或早于入院日期。')
     if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ArchiveError('请填写有效的就诊时间。')
     const now = Date.now()
     return {
       id: prior ? prior.id : 'v' + (state.revision + 1),
-      kind, org, dept, start, time, end,
+      kind, org, dept, start, time, end, tags, note,
       createdAt: prior ? prior.createdAt : now, updatedAt: now
     }
   }
@@ -223,4 +260,4 @@ function createArchive(files) {
   }
 }
 
-module.exports = { createArchive, docTypes, unspecified, copy, nameKey, planVisit, isReport, fieldNames, recognizedFields }
+module.exports = { createArchive, docTypes, visitKinds, unspecified, copy, nameKey, planVisit, isReport, fieldNames, recognizedFields }

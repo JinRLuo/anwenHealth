@@ -212,7 +212,7 @@ test('朋友圈预览不联网，正常启动自动登录，旧档案只迁移�
   assert.equal(requests.length, 0)
   app.onShow({ scene: 1001 })
   await home.onShow()
-  assert.equal(home.data.autoRecognition, true)
+  assert.equal(home.data.cloud, true)
   assert.equal(requests.filter(r => r.path === '/v1/login').length, 1)
   assert.equal(home.onShareAppMessage().imageUrl, '/assets/share-icon.jpg')
   assert.equal(home.data.cloudStep, 'legacy')

@@ -1,6 +1,5 @@
 const intake = require('../../services/intake')
 const store = require('../../services/store')
-const { autoRecognitionEnabled } = require('../../services/cloud-entry')
 const { documentTitle } = require('../../services/timeline')
 const { fileLimit } = require('../../services/storage-limits')
 const { onShareAppMessage } = require('../../services/share')
@@ -8,6 +7,7 @@ const { onShareAppMessage } = require('../../services/share')
 Page({
   onShareAppMessage,
   data: {
+    cloud: false,
     sources: intake.sources,
     batchLimit: intake.batchLimit, fileLimit,
     visit: '', phase: 'idle', error: '', file: null,
@@ -16,7 +16,7 @@ Page({
 
   onLoad(options) {
     this.visitId = options.visitId || ''
-    this.setData({ autoRecognition: autoRecognitionEnabled() })
+    this.setData({ cloud: Boolean(store.cloud) })
     if (this.visitId) {
       try {
         const visit = store.getVisit(this.visitId)
@@ -134,7 +134,7 @@ Page({
       }
       if (this.closed) return
       const { doc, duplicate } = result
-      const auto = !duplicate && doc.status === 'todo' && this.data.autoRecognition && !this.skipAI
+      const auto = !duplicate && doc.status === 'todo' && Boolean(store.cloud) && !this.skipAI
       if (single) {
         if (duplicate) return this.showDuplicate(doc)
         return this.next('/pages/review/index?id=' + doc.id + (auto ? '&auto=1' : ''))

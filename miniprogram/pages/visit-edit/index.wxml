@@ -5,23 +5,23 @@
       <view class="switch row">
         <button wx:for="{{kinds}}" wx:key="*this" data-value="{{item}}" bindtap="kind" class="{{visit.kind === item ? 'current' : ''}}">{{item}}</button>
       </view>
-      <view class="form-label">医院</view>
-      <view class="row control"><input data-field="org" placeholder="请输入医院或机构名称" value="{{visit.org}}" bindinput="update" maxlength="60"/></view>
-      <view class="form-label">科室</view>
-      <view class="row control"><input data-field="dept" value="{{visit.dept}}" placeholder="例如，消化内科" bindinput="update" maxlength="40"/></view>
-      <view class="form-label">{{visit.kind === '门诊' ? '就诊日期' : '入院日期'}}</view>
+      <view class="form-label">{{visit.kind === '体检' ? '体检机构或医院' : '医院'}}</view>
+      <view class="row control"><input data-field="org" placeholder="{{visit.kind === '体检' ? '请输入体检机构或医院名称' : '请输入医院或机构名称'}}" value="{{visit.org}}" bindinput="update" maxlength="60"/></view>
+      <view class="form-label">{{visit.kind === '体检' ? '科室（可选）' : '科室'}}</view>
+      <view class="row control"><input data-field="dept" value="{{visit.dept}}" placeholder="{{visit.kind === '体检' ? '例如，体检中心、年度体检' : '例如，消化内科'}}" bindinput="update" maxlength="40"/></view>
+      <view class="form-label">{{visit.kind === '住院' ? '入院日期' : visit.kind === '体检' ? '体检日期' : '就诊日期'}}</view>
       <picker mode="date" start="1900-01-01" end="{{today}}" value="{{visit.start || today}}" data-field="start" bindchange="update">
         <view class="control between"><text class="{{visit.start ? '' : 'muted'}}">{{visit.start || '请选择日期'}}</text><image class="icon" src="/assets/calendar.svg"/></view>
       </picker>
-      <block wx:if="{{visit.kind === '门诊'}}">
-        <view class="form-label">就诊时间（可选）</view>
+      <block wx:if="{{visit.kind !== '住院'}}">
+        <view class="form-label">{{visit.kind === '体检' ? '体检时间（可选）' : '就诊时间（可选）'}}</view>
         <view class="control row">
           <picker mode="time" value="{{visit.time || '09:00'}}" data-field="time" bindchange="update">
             <view class="choose-time">{{visit.time || '选择时间'}}</view>
           </picker>
           <button wx:if="{{visit.time}}" class="link" data-field="time" bindtap="clear">清除</button>
         </view>
-        <view class="muted hint">同一天多次看诊可以分别记录，用时间区分。</view>
+        <view class="muted hint">{{visit.kind === '体检' ? '记录体检时间，方便区分同日多次安排。' : '同一天多次看诊可以分别记录，用时间区分。'}}</view>
       </block>
       <block wx:else>
         <view class="form-label">出院日期（可选）</view>
@@ -33,6 +33,23 @@
         </view>
         <view class="muted hint">出院后可补填日期，也可以继续添加报告。</view>
       </block>
+      <view class="form-label">关联标签（可选）</view>
+      <view wx:if="{{tagOptions.length}}" class="tag-list">
+        <button wx:for="{{tagOptions}}" wx:key="name" data-tag="{{item.name}}" bindtap="toggleTag"
+          class="tag-chip {{item.selected ? 'selected' : ''}}">{{item.name}}</button>
+      </view>
+      <view class="row control tag-add">
+        <input placeholder="输入标签，如：甲状腺、复查" value="{{tagInput}}" bindinput="inputTag" bindconfirm="addTag" maxlength="20" confirm-type="done"/>
+        <button class="link" bindtap="addTag">添加</button>
+      </view>
+      <view class="muted hint">添加后可在就诊时间线按标签筛选，已用标签支持快捷点选。</view>
+      <view class="between note-head">
+        <view class="form-label">备注（可选）</view>
+        <text class="muted">{{visit.note.length || 0}} / 500</text>
+      </view>
+      <view class="control note-box">
+        <textarea class="note-input" data-field="note" value="{{visit.note}}" placeholder="记录医嘱、症状、用药或复查安排" bindinput="update" maxlength="500" auto-height/>
+      </view>
       <view wx:if="{{error}}" class="error-text">{{error}}</view>
     </view>
     <button class="danger remove" bindtap="remove" wx:if="{{visit.id}}">删除空就诊</button>

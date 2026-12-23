@@ -3,7 +3,6 @@ const { onShareAppMessage } = require('../../services/share')
 const { today } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
 const { open } = require('../../services/preview')
-const { autoRecognitionEnabled } = require('../../services/cloud-entry')
 const intake = require('../../services/intake')
 
 Page({
@@ -52,7 +51,7 @@ Page({
         if (recognition) this.showRecognition(recognition)
         if (error) this.setData({ ocrError: error })
       })
-      if (options.auto === '1' && autoRecognitionEnabled() && !doc.autoKeys && !doc.typeChosen &&
+      if (options.auto === '1' && !doc.autoKeys && !doc.typeChosen &&
           !doc.title && !doc.org && !doc.dept && !doc.examName && !doc.date && !doc.dateUnknown) {
         return this.runRecognition(true)
       }
@@ -159,9 +158,9 @@ Page({
     const visit = this.visits.find(v => v.id === form.visitId)
     if (!visit) return
     const changes = {}
-    if (!form.org) changes.org = visit.org
-    if (!form.dept) changes.dept = visit.dept
-    this.update(changes)
+    if (!form.org && visit.org) changes.org = visit.org
+    if (!form.dept && visit.dept) changes.dept = visit.dept
+    if (Object.keys(changes).length) this.update(changes)
   },
 
   newVisit() {

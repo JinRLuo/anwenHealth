@@ -19,7 +19,7 @@ function withinVisit(visit, date) {
 
 function describe(visit) {
   const time = visit.kind === '住院' ? ' 至 ' + (visit.end || '住院中') : (visit.time ? ' ' + visit.time : '')
-  return visit.start + time + ' · ' + visit.dept + ' · ' + visit.kind
+  return [visit.start + time, visit.dept, visit.kind].filter(Boolean).join(' · ')
 }
 
 module.exports = { today, isDate, withinVisit, describe }

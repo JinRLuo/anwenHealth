@@ -16,7 +16,7 @@
   </view>
   <view class="row search">
     <image class="icon" src="/assets/search.svg" aria-hidden="true"/>
-    <input class="fill" placeholder="{{mode === 'timeline' ? '搜医院、科室、报告或检查名' : '搜医院、资料名、检查名或日期'}}"
+    <input class="fill" placeholder="{{mode === 'timeline' ? '搜医院、科室、标签、备注或报告' : '搜医院、资料名、检查名或日期'}}"
       placeholder-class="subtle" confirm-type="search" value="{{query}}" focus="{{focusSearch}}"
       bindinput="search" bindblur="blur" maxlength="80" />
     <button wx:if="{{query}}" class="clear" aria-label="清空搜索" bindtap="clearQuery">
@@ -37,7 +37,11 @@
           <image class="symbol" src="/assets/chevron-down.svg" aria-hidden="true"/>
         </view>
       </picker>
-      <button class="link filter" bindtap="sort">{{asc ? '↑ 最早在前' : '↓ 最近在前'}}</button>
+      <button class="row filter {{tag ? 'link' : ''}}" bindtap="toggleTags">
+        <text class="tag-trigger">{{tag ? '#' + tag : '全部标签'}}</text>
+        <image class="symbol {{tagsOpen ? 'up' : ''}}" src="/assets/chevron-down.svg" aria-hidden="true"/>
+      </button>
+      <button class="link filter" bindtap="sort">{{asc ? '↑ 最早' : '↓ 最近'}}</button>
     </view>
     <view class="card calendar" wx:if="{{calendarOpen}}">
       <view class="between">
@@ -49,8 +53,16 @@
           <view class="secondary">查某一天</view>
         </picker>
       </view>
-      <view class="subtle">可查到所选时间内的门诊和住院，包括跨月住院。</view>
+      <view class="subtle">可查到所选时间内的门诊、住院和体检，包括跨月住院。</view>
       <button wx:if="{{period}}" class="link filter" bindtap="clearPeriod">恢复全部日期</button>
+    </view>
+    <view class="card tag-panel" wx:if="{{tagsOpen}}">
+      <view wx:if="{{tags.length}}" class="tag-filters">
+        <button class="tag-filter {{!tag ? 'selected' : ''}}" data-tag="" bindtap="chooseTag">全部标签</button>
+        <button wx:for="{{tags}}" wx:key="*this" class="tag-filter {{item === tag ? 'selected' : ''}}"
+          data-tag="{{item}}" bindtap="chooseTag">#{{item}}</button>
+      </view>
+      <view wx:else class="subtle">还没有标签。新建或编辑就诊记录时添加标签，即可在这里按标签筛选。</view>
     </view>
   </block>
   <view wx:else class="categories">
@@ -59,7 +71,7 @@
   </view>
 
   <view wx:if="{{filtered}}" class="between caption">
-    <view class="muted">{{periodText ? periodText + ' · ' : ''}}{{total}}{{mode === 'timeline' ? ' 次就诊' : ' 份资料'}}</view>
+    <view class="muted">{{periodText ? periodText + ' · ' : ''}}{{tag ? '#' + tag + ' · ' : ''}}{{total}}{{mode === 'timeline' ? ' 次就诊' : ' 份资料'}}</view>
     <button class="link filter" bindtap="reset">清除筛选</button>
   </view>
   <view wx:if="{{includesStay}}" class="stay-hint">包含所选时间正在住院的记录，按入院日排列。</view>
@@ -81,7 +93,7 @@
   <view wx:elif="{{filtered}}" class="card empty">
     <image class="icon" src="/assets/search.svg" aria-hidden="true"/>
     <view class="line-title">{{mode === 'timeline' ? '没有符合条件的就诊' : '没有符合条件的资料'}}</view>
-    <view class="muted">{{mode === 'timeline' ? '换个关键词或日期，也可以查看尚未关联的资料。' : '仅显示已归档的资料。刚保存的原件可在待整理中查找。'}}</view>
+    <view class="muted">{{mode === 'timeline' ? '换个关键词、日期或标签，也可以查看尚未关联的资料。' : '仅显示已归档的资料。刚保存的原件可在待整理中查找。'}}</view>
     <button wx:if="{{mode === 'timeline'}}" class="secondary" data-mode="docs" bindtap="switchMode">{{query ? '在全部资料中搜索' : '查看全部资料'}}</button>
     <button wx:else class="secondary" bindtap="reset">查看全部资料</button>
   </view>
@@ -89,7 +101,7 @@
     <image class="icon" src="/assets/folder-open.svg" aria-hidden="true"/>
     <block wx:if="{{mode === 'timeline'}}">
       <view class="line-title">还没有就诊记录</view>
-      <view class="muted">先记下门诊或住院的时间、医院和科室，之后随时可以补充资料。</view>
+      <view class="muted">先记下门诊、住院或体检的时间、医院和科室，之后随时可以补充资料。</view>
       <button class="secondary" bindtap="createVisit">记录第一次就诊</button>
     </block>
     <block wx:else>

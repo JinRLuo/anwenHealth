@@ -313,21 +313,21 @@ test('批量导入跳过识别会中止当前请求，忽略迟到结果，后�
   assert.equal(store.recognize.mock.callCount(), 1)
 })
 
-test('首次使用和升级直接加载档案并默认自动识别，不写入授权记录', async t => {
+test('首次使用和升级直接加载档案，不写入授权或识别偏好记录', async t => {
   cloud(t)
   const { openTab } = require('../../miniprogram/services/cloud-entry')
   wx.setStorageSync = t.mock.fn()
   wx.showModal = t.mock.fn()
   store.refresh = t.mock.fn(async () => null)
   t.after(() => { delete store.refresh })
-  for (const prefs of [{}, { 'anwen-cloud-consent-v1': true }, { 'anwen-cloud-consent-v2': 'auto' }]) {
+  for (const prefs of [{}, { 'anwen-cloud-consent-v1': true }, { 'anwen-cloud-consent-v2': 'manual' }]) {
     wx.getStorageSync = key => prefs[key] || ''
     const steps = []
     const page = { data: {}, setData(patch) { steps.push(patch.cloudStep); Object.assign(this.data, patch) } }
     const render = t.mock.fn()
     await openTab(page, render)
     assert.deepEqual(steps, ['loading', ''])
-    assert.equal(page.data.autoRecognition, true)
+    assert.equal(page.data.cloud, true)
     assert.equal(render.mock.callCount(), 1)
   }
   assert.equal(store.refresh.mock.callCount(), 3)
@@ -335,28 +335,24 @@ test('首次使用和升级直接加载档案并默认自动识别，不写入�
   assert.equal(wx.setStorageSync.mock.callCount(), 0)
 })
 
-test('升级保留已关闭的自动识别，在我的页面可以随时切换', async t => {
+test('云端上传后直接自动识别，不受旧版手动偏好影响且无切换开关', async t => {
   cloud(t)
-  const { entry, autoRecognitionEnabled } = require('../../miniprogram/services/cloud-entry')
-  const prefs = new Map([['anwen-cloud-consent-v2', 'manual']])
+  const { entry } = require('../../miniprogram/services/cloud-entry')
+  assert.equal(entry.changeRecognition, undefined)
+  const prefs = new Map([
+    ['anwen-auto-recognition', 'manual'],
+    ['anwen-cloud-consent-v2', 'manual'],
+    ['anwen-cloud-consent-v3', 'manual']
+  ])
   wx.getStorageSync = key => prefs.get(key)
-  wx.setStorageSync = (key, value) => prefs.set(key, value)
-  const page = { ...entry, data: {}, setData(patch) { Object.assign(this.data, patch) } }
-  assert.equal(autoRecognitionEnabled(), false)
-  prefs.set('anwen-cloud-consent-v3', 'auto')
-  assert.equal(autoRecognitionEnabled(), true)
-  prefs.set('anwen-cloud-consent-v3', 'manual')
-  assert.equal(autoRecognitionEnabled(), false)
   wx.chooseMedia = ({ success }) => success({ tempFiles: ['a', 'b'].map(tempFilePath => ({ tempFilePath })) })
   t.mock.method(store, 'importFile', async ({ path }) => ({ doc: { ...draft, id: path } }))
+  store.recognize.mock.mockImplementation(async () => ({ text: '识别原文', fields: {} }))
   const picker = mount('import', { source: 'album' })
   await picker.onReady()
+  assert.equal(picker.data.cloud, true)
   assert.equal(picker.data.saved, 2)
-  assert.equal(store.recognize.mock.callCount(), 0)
-  page.changeRecognition(event({}, true))
-  assert.equal(autoRecognitionEnabled(), true)
-  page.changeRecognition(event({}, false))
-  assert.equal(autoRecognitionEnabled(), false)
+  assert.equal(store.recognize.mock.callCount(), 2)
 })
 
 function review(t, doc, visits = [visit]) {

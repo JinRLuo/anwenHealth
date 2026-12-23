@@ -50,8 +50,18 @@ function visitLabel(visit) {
   return (visit.start.slice(0, 4) === visit.end.slice(0, 4) ? label.slice(5) : label) + '出院'
 }
 
+function collectTags(visits) {
+  const counts = new Map()
+  for (const visit of visits) {
+    for (const tag of visit.tags || []) {
+      if (tag) counts.set(tag, (counts.get(tag) || 0) + 1)
+    }
+  }
+  return Array.from(counts.keys()).sort((a, b) => counts.get(b) - counts.get(a) || compare(a, b))
+}
+
 function buildTimeline(visits, docs, options = {}) {
-  const { period, query, kind, asc } = options
+  const { period, query, kind, tag, asc } = options
   const currentDay = options.today || today()
   const dates = []
   const keywords = []
@@ -69,12 +79,13 @@ function buildTimeline(visits, docs, options = {}) {
 
   const rows = visits.filter(visit => {
     if (kind && kind !== visit.kind) return false
+    if (tag && !(Array.isArray(visit.tags) && visit.tags.includes(tag))) return false
     if (!overlaps(visit, period, currentDay)) return false
     if (!dates.every(date => overlaps(visit, date, currentDay))) return false
     if (!keywords.length) return true
     const reports = (byVisit.get(visit.id) || []).map(docText)
-    const text = [visit.org, visit.dept, visit.kind, visit.start, visit.time, visit.end, visitLabel(visit)]
-      .concat(reports).join(' ').toLowerCase()
+    const text = [visit.org, visit.dept, visit.kind, visit.start, visit.time, visit.end, visitLabel(visit), visit.note || '']
+      .concat(visit.tags || [], reports).join(' ').toLowerCase()
     return keywords.every(word => text.includes(word))
   })
 
@@ -100,6 +111,8 @@ function buildTimeline(visits, docs, options = {}) {
     const brief = types.slice(0, 3).join('、') + (types.length > 3 ? '等' : '')
     return {
       id, start, org, dept, kind,
+      tags: Array.isArray(visit.tags) ? [...visit.tags] : [],
+      note: visit.note || '',
       monthLabel: first ? periodLabel(month) : '',
       monthCount: months.get(month),
       monthEnd: index === rows.length - 1 || !rows[index + 1].start.startsWith(month),
@@ -121,7 +134,8 @@ function buildDocuments(visits, docs, options = {}) {
     if (type && type !== '全部' && type !== '未关联' && doc.type !== type) return false
     if (!keywords.length) return true
     const visit = byId.get(doc.visitId) || {}
-    const text = [docText(doc), doc.date, visit.org, visit.dept, visit.kind].join(' ').toLowerCase()
+    const text = [docText(doc), doc.date, visit.org, visit.dept, visit.kind, visit.note || '']
+      .concat(visit.tags || []).join(' ').toLowerCase()
     return keywords.every(word => text.includes(word))
   }).sort((a, b) => compare(b.date || '', a.date || '') || compare(a.id, b.id))
     .map(doc => ({
@@ -133,4 +147,4 @@ function buildDocuments(visits, docs, options = {}) {
     }))
 }
 
-module.exports = { buildTimeline, buildDocuments, periodLabel, documentTitle }
+module.exports = { buildTimeline, buildDocuments, collectTags, periodLabel, documentTitle }

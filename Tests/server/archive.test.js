@@ -160,7 +160,7 @@ test('在线备份能恢复已提交的档案，登录会话不随备份恢复',
   const { backupToOSS } = require('../../server/backup')
   const { vault } = require('../../server/storage')
   const { repo, change, config, dir, owner } = setup(t)
-  const saved = change('saveVisit', visit)
+  const saved = change('saveVisit', { ...visit, kind: '体检', dept: '', tags: ['年度体检'], note: '空腹检查' })
   const session = repo.session('wx-user')
   const target = join(dir, 'restore.sqlite')
   const name = await backupToOSS(config.database, config.key, {
@@ -173,6 +173,8 @@ test('在线备份能恢复已提交的档案，登录会话不随备份恢复',
   const restored = repository({ ...config, database: target })
   try {
     assert.deepEqual(restored.snapshot(owner).visits, [saved])
+    assert.deepEqual(restored.snapshot(owner).visits[0].tags, ['年度体检'])
+    assert.equal(restored.snapshot(owner).visits[0].note, '空腹检查')
     assert.throws(() => restored.authorize('Bearer ' + session.token), /登录/)
   } finally { restored.close() }
 })

@@ -42,6 +42,22 @@
 .calendar picker { width: 48%; }
 .calendar .subtle { margin-top: 18rpx; }
 .calendar button { width: 100%; margin-bottom: -12rpx; }
+.tag-trigger { max-width: 170rpx; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-panel { margin: 0 0 16rpx; padding: 24rpx 26rpx; }
+.tag-filters { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.tag-filter {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  background: #f3f7f6;
+  color: #4b6763;
+  font-size: 25rpx;
+}
+.tag-filter.button-hover { background: #e3f0ed; color: #163531; opacity: 1; transform: scale(.97); }
+.tag-filter.selected { background: #007769; color: #fff; font-weight: 500; }
+.tag-filter.selected.button-hover { background: #006156; color: #fff; opacity: 1; transform: scale(.97); }
 .categories { display: flex; justify-content: space-between; flex-wrap: wrap; margin: 16rpx 0 24rpx; }
 .category {
   width: 23.7%;

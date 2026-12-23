@@ -44,14 +44,15 @@ test('页面、组件、事件、导航和静态资源引用完整', () => {
 
 const providerNames = /阿里云|通义|千问|百炼|qwen|dashscope/i
 
-test('隐私说明告知图片自动识别、关闭方式和全文处理，不展示服务商或技术细节', t => {
+test('隐私说明告知自动识别和全文处理，不展示服务商或技术细节', t => {
   const { entry } = require('../../miniprogram/services/cloud-entry')
   global.wx = { showModal: t.mock.fn() }
   t.after(() => { delete global.wx })
   entry.privacy()
   const { content, showCancel } = wx.showModal.mock.calls[0].arguments[0]
   assert.match(content, /自动上传.*加密存储.*最近删除/)
-  assert.match(content, /默认开启自动识别.*新上传的图片和 PDF 原件.*第三方 AI 服务.*全文不存入档案.*关闭/)
+  assert.match(content, /新上传的图片和 PDF 原件.*第三方 AI 服务自动识别.*全文不存入档案/)
+  assert.doesNotMatch(content, /关闭/)
   assert.doesNotMatch(content, providerNames)
   assert.doesNotMatch(content, /OCR|OSS|私有存储|服务器/)
   assert.equal(showCancel, false)
@@ -89,7 +90,7 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       for (const handler of ['connect', 'migrate', 'skipMigration', 'privacy']) assert.equal(typeof def[handler], 'function')
     }
     if (name === 'pages/me/index') {
-      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /上传后自动识别.*第三方 AI 服务.*changeRecognition/)
+      assert.doesNotMatch(JSON.stringify(render({ ...state, cloud: true }, {})), /上传后自动识别|changeRecognition|wx-switch/)
       for (const failed of [false, true]) {
         const content = JSON.stringify(render({ ...state, failed }, {}))
         assert.match(content, /"openType":"share"/)
@@ -108,12 +109,13 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       assert.doesNotMatch(preview, /最近就诊|测试医院|wx-button|visit-list/)
       assert.match(JSON.stringify(tree), /最近就诊/)
       assert.match(JSON.stringify(tree), /微信聊天.*拍照.*相册/)
-      assert.match(JSON.stringify(render({ ...state, autoRecognition: true }, {})), /最多 9 份.*第三方 AI 自动识别/)
+      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /最多 9 份.*第三方 AI 自动识别/)
     }
     if (name === 'pages/import/index') {
       const content = JSON.stringify(tree)
       assert.match(content, /微信聊天.*拍照.*相册/)
       assert.match(content, /10 MB/)
+      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /第三方 AI 自动识别.*50 页/)
       assert.doesNotMatch(content, /checkbox|同意|保存并核对|确认保存/)
       const file = { title: '示例.pdf', pdf: true }
       const uploading = JSON.stringify(render({ ...state, phase: 'uploading', file }, {}))
@@ -134,6 +136,38 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       const content = JSON.stringify(tree)
       assert.match(content, /12月2日出院/)
       assert.match(content, /消化内科/)
+      const checkup = JSON.stringify(render({
+        visits: [{
+          ...row, id: 'v2', kind: '体检', dept: '', stayLabel: '',
+          tags: ['年度体检', '甲状腺'], note: '空腹采血复查'
+        }],
+        compact: false
+      }, {}))
+      assert.match(checkup, /checkup.*体检.*#年度体检.*#甲状腺.*空腹采血复查/)
+    }
+    if (name === 'pages/visit-edit/index') {
+      const checkup = JSON.stringify(render({
+        ...state,
+        visit: { ...state.visit, kind: '体检', note: '医嘱说明', tags: ['年度体检'] },
+        tagOptions: [{ name: '年度体检', selected: true }, { name: '复查', selected: false }]
+      }, {}))
+      assert.match(checkup, /门诊.*住院.*体检/)
+      assert.match(checkup, /体检机构或医院.*体检日期.*关联标签.*年度体检.*备注.*医嘱说明/)
+    }
+    if (name === 'pages/visit/index') {
+      const checkup = JSON.stringify(render({
+        ...state,
+        visit: { id: 'v2', kind: '体检', org: '安和体检中心', dept: '', start: '2026-12-10', time: '08:30', tags: ['年度体检'], note: '空腹采血' }
+      }, {}))
+      assert.match(checkup, /checkup.*安和体检中心.*年度体检.*备注.*空腹采血/)
+    }
+    if (name === 'pages/archive/index') {
+      const closed = JSON.stringify(render({ ...state, tags: [] }, {}))
+      assert.match(closed, /toggleTags.*全部标签/)
+      const emptyPanel = JSON.stringify(render({ ...state, tags: [], tagsOpen: true }, {}))
+      assert.match(emptyPanel, /还没有标签/)
+      const timeline = JSON.stringify(render({ ...state, tags: ['年度体检', '复查'], tag: '年度体检', tagsOpen: true, filtered: true, total: 1 }, {}))
+      assert.match(timeline, /chooseTag.*全部标签.*#年度体检.*#复查/)
     }
     if (name === 'pages/review/index') {
       const review = {

@@ -40,6 +40,35 @@ test('就诊日期、时间和起止校验，同日门诊独立，编辑保留�
   assert.deepEqual(store.listVisits(), [b])
 })
 
+test('体检类型允许不填科室，就诊记录支持标签与备注校验及持久化', () => {
+  const checkup = store.saveVisit({
+    kind: '体检', org: '安和体检中心', dept: '', start: '2026-12-08', time: '08:30', end: '2026-12-09',
+    tags: [' 年度体检 ', '复查', '复查', ''], note: ' 空腹抽血\n下周取报告 '
+  })
+  assert.equal(checkup.kind, '体检')
+  assert.equal(checkup.dept, '')
+  assert.equal(checkup.time, '08:30')
+  assert.equal(checkup.end, '')
+  assert.deepEqual(checkup.tags, ['年度体检', '复查'])
+  assert.equal(checkup.note, '空腹抽血\n下周取报告')
+  checkup.tags.push('不应修改存储')
+  reload()
+  assert.deepEqual(store.getVisit(checkup.id).tags, ['年度体检', '复查'])
+  assert.equal(store.getVisit(checkup.id).note, '空腹抽血\n下周取报告')
+  const updated = store.saveVisit({ id: checkup.id, dept: '体检中心' })
+  assert.deepEqual(updated.tags, ['年度体检', '复查'])
+  assert.equal(updated.note, '空腹抽血\n下周取报告')
+  for (const bad of [
+    { kind: '体检', org: ' ', start: '2026-12-08' },
+    { ...checkup, tags: '复查' },
+    { ...checkup, tags: ['a'.repeat(21)] },
+    { ...checkup, tags: Array.from({ length: 11 }, (_, i) => '标签' + i) },
+    { ...checkup, note: '字'.repeat(501) }
+  ]) {
+    assert.throws(() => store.saveVisit(bad))
+  }
+})
+
 test('原件逐字节持久化。待核对、草稿、跨月住院和出院后报告归属均可恢复', async () => {
   const v = store.saveVisit(stay)
   const { doc, duplicate } = await store.importFile({ ...source, visitId: v.id })
