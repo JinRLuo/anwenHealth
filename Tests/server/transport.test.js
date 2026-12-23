@@ -17,8 +17,16 @@ async function start(t, extras) {
     storage: { put: (id, data) => objects.set(id, data), get: id => objects.get(id), delete: id => objects.delete(id) }
   })
   const { api, upload } = servers(repo, async code => ({ openid: 'wx:' + code, sessionKey: 'sk:' + code }), async bytes => {
+    if (bytes.equals(pdf)) {
+      return {
+        text: 'PDF 首页\nPDF 末页', fields: { type: '检验', dept: '内科', examName: '血常规' }
+      }
+    }
     assert.deepEqual(bytes, image)
-    return { text: '示例医院\n病理检查报告\n科室：病理科', fields: { org: '示例医院', type: '检查' } }
+    return {
+      text: '示例医院\n病理检查报告\n科室：病理科\n项目：胃黏膜活检',
+      fields: { org: '示例医院', type: '检查', examName: '胃黏膜活检' }
+    }
   }, extras)
   const urls = {}
   t.after(() => {
@@ -64,10 +72,10 @@ async function start(t, extras) {
     }).catch(options.fail)
     return { abort: () => controller.abort() }
   }
-  let consent = false
+  const settings = new Map()
   global.wx = {
     login: ({ success }) => success({ code: 'test' }),
-    getStorageSync: () => consent, setStorageSync: (_, value) => { consent = value },
+    getStorageSync: key => settings.get(key) || '', setStorageSync: (key, value) => settings.set(key, value),
     env: { USER_DATA_PATH: userDir }, getFileSystemManager: () => fs,
     uploadFile: transport('uploadFile'), request: transport('request'), downloadFile: transport('downloadFile')
   }
@@ -127,11 +135,15 @@ test('两端口联调，拒绝错误入口和未授权访问。微信端只向�
   assert.ok((await client.importFile(source)).duplicate)
   const photo = await client.importFile({ source: '拍照', path: 'wxfile://tmp/photo' })
   assert.equal(requests.some(r => r.path.includes('/ocr/')), false)
-  await assert.rejects(client.recognize(doc.id, {}), /图片/)
+  assert.deepEqual(await client.recognize(doc.id), {
+    text: 'PDF 首页\nPDF 末页', fields: { type: '检验', dept: '内科', examName: '血常规' }
+  })
+  assert.deepEqual(requests.filter(r => r.path.includes('/ocr/')).map(r => r.path),
+    ['/v1/ocr/' + doc.id + '?provider=qwen'])
   const result = await client.recognize(photo.doc.id, {})
-  assert.equal(result.text, '示例医院\n病理检查报告\n科室：病理科')
+  assert.equal(result.text, '示例医院\n病理检查报告\n科室：病理科\n项目：胃黏膜活检')
   // 全文中包含科室和标题，模型没有给出的字段不得在本机补出。
-  assert.deepEqual(result.fields, { org: '示例医院', type: '检查' })
+  assert.deepEqual(result.fields, { org: '示例医院', type: '检查', examName: '胃黏膜活检' })
   const second = remoteStore()
   await second.refresh()
   assert.deepEqual(second.getDoc(doc.id), doc)
@@ -180,7 +192,7 @@ test('云端自动关联只提交一次归档，同院同日的后续报告复�
   assert.deepEqual(another.listDocs().map(d => d.visitId), [visit.id, visit.id])
 })
 
-test('真实启动路径，授权前不联网，确认迁移后保留旧副本，首页选图直接上传，失败不降级到本机', async t => {
+test('朋友圈预览不联网，正常启动自动登录，旧档案只迁移，新图片自动识别并保存草稿，失败不降级到本机', async t => {
   const { requests, fs } = await start(t)
   const store = require('../../miniprogram/services/store')
   const old = await store.importFile(source)
@@ -197,17 +209,18 @@ test('真实启动路径，授权前不联网，确认迁移后保留旧副本�
   app.onShow({ scene: 1154 })
   home.onShow()
   assert.equal(home.data.timelinePreview, true)
+  assert.equal(requests.length, 0)
   app.onShow({ scene: 1001 })
   await home.onShow()
-  assert.equal(home.data.cloudStep, 'consent')
-  assert.equal(requests.length, 0)
+  assert.equal(home.data.autoRecognition, true)
+  assert.equal(requests.filter(r => r.path === '/v1/login').length, 1)
   assert.equal(home.onShareAppMessage().imageUrl, '/assets/share-icon.jpg')
-  await home.connect()
   assert.equal(home.data.cloudStep, 'legacy')
   assert.equal(requests.filter(r => r.kind === 'uploadFile').length, 0)
   wx.showToast = () => {}
   await home.migrate()
   assert.equal(home.data.pending, 1)
+  assert.equal(requests.some(r => r.path.includes('/ocr/')), false)
   assert.deepEqual(fs.entries.get(path), pdf)
   wx.navigateTo = t.mock.fn()
   wx.redirectTo = t.mock.fn()
@@ -233,7 +246,31 @@ test('真实启动路径，授权前不联网，确认迁移后保留旧副本�
   ])
   const photo = store.listDocs().find(doc => doc.ext === 'jpg')
   assert.equal(photo.status, 'todo')
-  assert.equal(wx.redirectTo.mock.calls[0].arguments[0].url, '/pages/review/index?id=' + photo.id)
+  const target = wx.redirectTo.mock.calls[0].arguments[0].url
+  assert.equal(target, '/pages/review/index?id=' + photo.id + '&auto=1')
+  let review
+  global.Page = def => { review = def }
+  require('../../miniprogram/pages/review/index')
+  review.setData = patch => {
+    for (const [key, value] of Object.entries(patch)) {
+      if (key.startsWith('form.')) review.data.form[key.slice(5)] = value
+      else review.data[key] = value
+    }
+  }
+  await review.onLoad(Object.fromEntries(new URLSearchParams(target.split('?')[1])))
+  assert.equal(review.data.form.examName, '胃黏膜活检')
+  assert.equal(review.data.autoCount, 3)
+  assert.match(review.data.recognizedText, /科室：病理科/)
+  const saved = store.getDoc(photo.id)
+  assert.equal(saved.status, 'todo')
+  assert.equal(saved.visitMode, 'auto')
+  assert.equal(saved.examName, '胃黏膜活检')
+  assert.deepEqual(saved.autoKeys, ['type', 'org', 'examName'])
+  assert.equal(requests.filter(r => r.path.startsWith('/v1/ocr/')).length, 1)
+  assert.doesNotMatch(JSON.stringify(saved), /科室：病理科/)
+  const other = remoteStore()
+  await other.refresh()
+  assert.deepEqual(other.getDoc(photo.id), saved)
   await home.onShow()
   assert.equal(home.data.pending, 2)
   assert.equal(home.data.cloudStep, '')
@@ -243,6 +280,40 @@ test('真实启动路径，授权前不联网，确认迁移后保留旧副本�
   assert.deepEqual(fs.entries, before)
   await home.onShow()
   assert.equal(home.data.cloudStep, 'error')
+})
+
+test('图片和多页 PDF 混合上传自动识别，跳过重复项，换机保留就诊和项目名', async t => {
+  const { requests } = await start(t)
+  const store = require('../../miniprogram/services/store')
+  store.useServer()
+  await store.refresh()
+  const visit = await store.saveVisit({ kind: '门诊', org: '医院', dept: '内科', start: '2025-01-02' })
+  const photo = { type: 'image', path: 'wxfile://tmp/photo', name: '图.jpg' }
+  wx.chooseMessageFile = ({ success }) => success({ tempFiles: [photo, { ...source, type: 'file' }, photo] })
+  let picker
+  global.Page = def => { picker = def }
+  t.after(() => { delete global.Page })
+  delete require.cache[require.resolve('../../miniprogram/pages/import/index')]
+  require('../../miniprogram/pages/import/index')
+  picker.setData = patch => Object.assign(picker.data, patch)
+  picker.onLoad({ source: 'chat', visitId: visit.id })
+  await picker.onReady()
+  assert.equal(picker.data.phase, 'complete')
+  assert.equal(picker.data.saved, 2)
+  const calls = requests.filter(r => r.path.startsWith('/v1/ocr/'))
+  assert.equal(calls.length, 2)
+  assert.equal(new Set(calls.map(r => r.path)).size, 2)
+  assert.ok(calls.every(r => r.path.endsWith('?provider=qwen')))
+  const other = remoteStore()
+  await other.refresh()
+  assert.equal(other.listDocs().length, 2)
+  assert.ok(other.listDocs().every(d => d.status === 'todo' && d.visitId === visit.id))
+  assert.equal(other.listDocs().find(d => d.ext === 'jpg').examName, '胃黏膜活检')
+  const report = other.listDocs().find(d => d.ext === 'pdf')
+  assert.deepEqual(report.autoKeys, ['type', 'dept', 'examName'])
+  assert.equal(report.examName, '血常规')
+  assert.equal(report.org, '')
+  assert.doesNotMatch(JSON.stringify(other.listDocs()), /科室：病理科|PDF 首页|PDF 末页/)
 })
 
 test('登录仅认可微信服务端的身份，session_key 保留在服务端不传回客户端', async t => {

@@ -1,4 +1,4 @@
-const { createArchive } = require('./archive')
+const { createArchive, recognizedFields } = require('./archive')
 const files = require('./local-files')
 const { checkUpload, usedBytes, limitError } = require('./storage-limits')
 
@@ -256,12 +256,14 @@ function remoteStore() {
       if (file.size !== doc.size || file.ext !== doc.ext) throw new Error('原件下载校验失败，请重试。')
       return path
     },
-    async recognize(id, job) {
+    async recognize(id, job = {}) {
       if (!archive.getDoc(id)) throw new Error('资料已移除。')
+      if (job.cancelled) throw new Error('识别已停止。')
       const { text, fields } = await send('request', '/v1/ocr/' + id + '?provider=qwen',
         { method: 'POST', timeout: 60000 }, job)
+      if (job.cancelled || !archive.getDoc(id)) throw new Error('识别已停止。')
       if (typeof text !== 'string' || !text.trim()) throw new Error('未识别到文字，请手动填写。')
-      return { text, fields: fields || {} }
+      return { text, fields: recognizedFields(fields) }
     }
   }
 }

@@ -218,10 +218,9 @@ function repository({ database, key, storage, namespace }) {
     return { ticket, ext, size }
   }
 
-  async function original(owner, id, imageOnly) {
+  async function original(owner, id) {
     const doc = snapshot(owner).docs.find(d => d.id === id && d.status !== 'trash')
     check(doc, '未找到资料。', 404)
-    check(!imageOnly || doc.ext !== 'pdf', '目前仅支持图片识别。', 422)
     const row = db.prepare('SELECT id FROM originals WHERE owner=? AND doc=?').get(owner, id)
     check(row, '无法读取原件。', 404)
     const bytes = crypto.open(owner + ':' + row.id, await storage.get(row.id))

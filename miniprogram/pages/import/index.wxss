@@ -1,6 +1,10 @@
 .icon { margin-right: 16rpx; }
 .visit { padding: 22rpx 28rpx; }
 .retry { margin-top: 24rpx; }
+.summary { margin: 12rpx 0; }
+.batch-note, .batch-retry { margin-bottom: 24rpx; }
+.batch-note button { padding: 18rpx 0 18rpx 16rpx; font-size: 26rpx; }
+.line .error-text { margin-top: 6rpx; }
 .sources { margin: 24rpx 0 20rpx; }
 .sources button { padding: 24rpx 4rpx; background: #e3f3ef; color: #007769; border-radius: 22rpx; font-size: 27rpx; }
 .sources button.button-hover { background: #cde7e0; color: #006156; opacity: 1; transform: scale(.98); }

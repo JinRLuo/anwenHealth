@@ -15,6 +15,9 @@
       <view class="between line" wx:if="{{doc.status === 'ok'}}">
         <text class="subtle">类型与科室</text><text class="fill right">{{doc.type}} · {{doc.dept}}</text>
       </view>
+      <view class="between line" wx:if="{{doc.type === '检查' || doc.type === '检验'}}">
+        <text class="subtle">{{doc.type}}名称</text><text class="fill right">{{doc.examName || '未填写'}}</text>
+      </view>
       <button class="line" bindtap="visit">
         <view class="fill">
           <view class="subtle">{{doc.status === 'ok' ? '关联就诊' : '待确认的就诊'}}</view>

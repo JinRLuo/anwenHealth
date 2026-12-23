@@ -3,6 +3,7 @@ const { onShareAppMessage } = require('../../services/share')
 const { today } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
 const { open } = require('../../services/preview')
+const { autoRecognitionEnabled } = require('../../services/cloud-entry')
 const intake = require('../../services/intake')
 
 Page({
@@ -23,7 +24,7 @@ Page({
       this.visits = store.listVisits()
       const editing = doc.status === 'ok'
       const form = {
-        title: doc.title, type: doc.type, org: doc.org, dept: doc.dept,
+        title: doc.title, type: doc.type, org: doc.org, dept: doc.dept, examName: doc.examName || '',
         date: doc.date, dateUnknown: !!doc.dateUnknown, visitId: doc.visitId
       }
       const autoFields = {}
@@ -43,6 +44,18 @@ Page({
         visitOptions: intake.visitOptions(this.visits), ...context
       })
       if (editing) wx.setNavigationBarTitle({ title: '修改资料' })
+      if (editing || !store.cloud) return
+      // 批量导入已写入草稿，打开时只接收本批次的对照原文，不重复识别。
+      const channel = this.getOpenerEventChannel && this.getOpenerEventChannel()
+      if (channel && channel.on) channel.on('recognition', ({ recognition, error }) => {
+        if (this.closed) return
+        if (recognition) this.showRecognition(recognition)
+        if (error) this.setData({ ocrError: error })
+      })
+      if (options.auto === '1' && autoRecognitionEnabled() && !doc.autoKeys && !doc.typeChosen &&
+          !doc.title && !doc.org && !doc.dept && !doc.examName && !doc.date && !doc.dateUnknown) {
+        return this.runRecognition(true)
+      }
     } catch (error) {
       this.setData({ error: error.message })
     }
@@ -83,6 +96,7 @@ Page({
   },
 
   update(changes, source = 'manual') {
+    if ('type' in changes && !intake.isReport(changes.type)) changes = { ...changes, examName: '' }
     const form = { ...this.data.form, ...changes }
     this.dirty = true
     if ('type' in changes) this.typeChosen = source === 'manual'
@@ -90,7 +104,8 @@ Page({
     const autoFields = { ...this.data.autoFields }
     for (const key of Object.keys(changes)) {
       patch['form.' + key] = form[key]
-      if (source === 'ocr') autoFields[key] = true
+      if (source !== 'ocr' && this.ocrJob && this.ocrJob.edited) this.ocrJob.edited.add(key)
+      if (source === 'ocr' && form[key]) autoFields[key] = true
       else delete autoFields[key]
     }
     if (source === 'ocr' && 'date' in changes) patch['form.dateUnknown'] = false
@@ -163,25 +178,38 @@ Page({
     })
   },
 
-  async recognize() {
-    if (!store.cloud || !this.data.isImage || this.data.recognizing || this.saving) return
-    const job = this.ocrJob = {}
+  showRecognition({ text, suggestions }) {
+    // 超长原文不一次性传入视图层，所有页面的字段仍然参与核对。
+    const recognizedText = text.length > 180000 ? text.slice(0, 180000) + '\n…其余内容请查看原件。' : text
+    this.setData({
+      recognizedText, showText: false, suggestions,
+      orgMissing: !suggestions.some(item => item.key === 'org')
+    })
+  },
+
+  recognize() {
+    return this.runRecognition(false)
+  },
+
+  async runRecognition(automatic) {
+    if (!store.cloud || !this.data.ready || this.data.recognizing || this.saving || this.closed) return
+    const job = this.ocrJob = { edited: automatic ? new Set() : null }
     this.setData({ recognizing: true, ocrError: '' })
     try {
       const { text, fields } = await store.recognize(this.doc.id, job)
       if (this.ocrJob !== job) return
-      const suggestions = intake.suggestions(fields)
-      // 有效结果直接覆盖表单。未返回的字段和内容相同的人工值保持原样。
+      const suggestions = intake.suggestions(fields, this.data.form.type)
+      // 自动识别期间可以先填表。主动重新识别才覆盖手填值。
       const changes = {}
       for (const { key, value } of suggestions) {
+        if (job.edited && job.edited.has(key)) continue
+        if (key === 'examName' && !intake.isReport(changes.type || this.data.form.type)) continue
         if (this.data.form[key] !== value) changes[key] = value
       }
-      this.setData({
-        recognizedText: text, showText: false, suggestions,
-        orgMissing: !suggestions.some(item => item.key === 'org')
-      })
+      this.showRecognition({ text, suggestions })
       if (Object.keys(changes).length || (suggestions.length && !this.data.visitMode)) {
         this.update(changes, 'ocr')
+        if (automatic) await this.saveDraft()
       }
     } catch (error) {
       if (this.ocrJob === job) this.setData({ ocrError: error.message || '识别失败，可手工整理。' })
@@ -210,6 +238,8 @@ Page({
     for (const key of Object.keys(this.data.autoFields)) {
       changes[key] = key === 'type' ? '其他' : ''
     }
+    // 人工改过的项目依赖报告类型，清除其余自动值时一并保留。
+    if (changes.type && this.data.form.examName && !this.data.autoFields.examName) changes.type = this.data.form.type
     this.update(changes, 'clear')
   },
 

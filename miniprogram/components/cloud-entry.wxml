@@ -2,12 +2,7 @@
   <view class="page">
     <view wx:if="{{cloudStep === 'loading'}}" class="muted loading">{{cloudMessage}}</view>
     <view wx:else class="card">
-      <block wx:if="{{cloudStep === 'consent'}}">
-        <view class="heading">欢迎使用健康档案管家</view>
-        <view class="cloud-copy">微信登录后，选中的资料会自动上传并加密保存至你的个人云空间。<text class="link" bindtap="privacy">隐私说明</text></view>
-        <button class="primary" bindtap="connect">同意并登录</button>
-      </block>
-      <block wx:elif="{{cloudStep === 'legacy'}}">
+      <block wx:if="{{cloudStep === 'legacy'}}">
         <view wx:if="{{legacy.unreadable}}" class="notice">旧档案无法读取，请保留本机数据。重新读取后可再试迁移。</view>
         <view wx:else class="cloud-copy">此设备上有 {{legacy.visits}} 次就诊、{{legacy.docs}} 份资料。是否迁移至当前微信账号？</view>
         <view wx:if="{{!legacy.unreadable}}" class="cloud-copy subtle">将上传全部原件和整理信息，包括待整理和最近删除。本机旧副本会保留。请确认这些资料属于你。</view>

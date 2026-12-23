@@ -20,6 +20,21 @@ const deleted = { ...late, id: 'd5', title: '已删除原件', status: 'trash' }
 const docs = [draft, unknown, notes, deleted, late]
 const ids = rows => rows.map(row => row.id)
 
+test('同名报告按申请项目区分，保留组合、加号、缩写和检查部位，可从两种视图检索', () => {
+  const names = ['肺炎检测两项、血常规五分类', '流感A+B抗原检测', 'CRP', '皮肤镜检查（头）']
+  const reports = names.map((examName, i) => ({
+    ...late, id: 'd' + i, type: i === 3 ? '检查' : '检验',
+    title: i === 3 ? '皮肤镜检查报告单' : '检验报告单', examName
+  }))
+  assert.deepEqual(buildDocuments(visits, reports).map(d => d.title), names)
+  for (const [index, query] of ['血常规', '流感A+B', 'crp', '皮肤镜 头'].entries()) {
+    assert.deepEqual(ids(buildDocuments(visits, reports, { query })), ['d' + index])
+    assert.deepEqual(ids(buildTimeline(visits, reports, { query })), [stay.id])
+  }
+  assert.equal(buildDocuments(visits, reports, { query: '检验报告单' }).length, 3)
+  assert.deepEqual(ids(buildDocuments(visits, [{ ...draft, examName: '血常规' }], { query: '血常规' })), [])
+})
+
 test('同院同日的门诊保留各自时间和资料，按时间正反排列并按月计数', () => {
   const saved = [{ ...notes, visitId: afternoon.id }]
   const recent = buildTimeline(visits, saved)

@@ -29,7 +29,7 @@ function mount(name, params = {}) {
       }
     }
   }
-  page.onLoad(params)
+  page.loaded = page.onLoad(params)
   return page
 }
 
@@ -54,7 +54,7 @@ test('首页选择微信聊天后直接选取并上传一次，保留就诊归�
   await Promise.all([page.onReady(), page.onReady(), page.choose(event({ source: 'chat' }))])
   assert.equal(wx.chooseMessageFile.mock.callCount(), 1)
   const picker = wx.chooseMessageFile.mock.calls[0].arguments[0]
-  assert.equal(picker.count, 1)
+  assert.equal(picker.count, 9)
   assert.equal(picker.type, 'all')
   assert.equal(page.data.file.path, undefined)
   assert.equal(save.mock.callCount(), 1)
@@ -117,18 +117,19 @@ test('拍照和相册仅取原图，聊天支持图片，取消和无关格式�
       assert.deepEqual(options.sourceType, [source])
       assert.deepEqual(options.mediaType, ['image'])
       assert.deepEqual(options.sizeType, ['original'])
+      assert.equal(options.count, source === 'camera' ? 1 : 9)
       options.success({ tempFiles: [{ fileType: 'image', tempFilePath: 'wxfile://tmp/test.jpg', size: 2048 }] })
     }
-    const file = await intake.choose(source)
+    const [file] = await intake.choose(source)
     assert.equal(file.path, 'wxfile://tmp/test.jpg')
     assert.equal(file.pdf, false)
   }
   wx.chooseMessageFile = options => options.success({ tempFiles: [{ ...chatFile, type: 'image', name: '样本.jpg' }] })
-  assert.equal((await intake.choose('chat')).pdf, false)
+  assert.equal((await intake.choose('chat'))[0].pdf, false)
   wx.chooseMessageFile = options => options.fail({ errMsg: 'chooseMessageFile:fail cancel' })
   assert.equal(await intake.choose('chat'), null)
   wx.chooseMessageFile = options => options.success({ tempFiles: [{ ...chatFile, name: '样本.zip' }] })
-  await assert.rejects(intake.choose('chat'), /PDF/)
+  assert.match((await intake.choose('chat'))[0].error, /PDF/)
 })
 
 test('上传中断可在原页重试同一文件，重复导入不覆盖归属，已删除时定位最近删除', async t => {
@@ -206,15 +207,196 @@ test('未识别时仍可手动关联，跨院、出院后有提醒', () => {
   }
 })
 
-function review(t, doc, visits = [visit]) {
+function cloud(t) {
   store.cloud = true
   store.recognize = t.mock.fn()
+  wx.getStorageSync = () => ''
   t.after(() => { delete store.cloud; delete store.recognize })
+}
+
+test('批量导入逐份校验，上传和识别可同时进行，失败互不影响且重试只重传失败项', async t => {
+  cloud(t)
+  const documents = new Map()
+  const files = ['a.jpg', 'b.jpg', '错误.zip', 'c.png', '大图.jpg', 'd.jpg'].map(name =>
+    ({ name, path: 'wxfile://tmp/' + name, size: name === '大图.jpg' ? 11 * 1024 ** 2 : 1234 }))
+  wx.chooseMessageFile = ({ success }) => success({ tempFiles: files })
+  let offline = true
+  const imported = t.mock.method(store, 'importFile', async ({ name }) => {
+    if (name === 'b.jpg' && offline) throw new Error('网络中断')
+    const doc = { ...draft, id: name[0], name }
+    documents.set(doc.id, doc)
+    return { doc, duplicate: false }
+  })
+  const saved = t.mock.method(store, 'saveDoc', async input => {
+    const doc = { ...documents.get(input.id), ...input }
+    documents.set(doc.id, doc)
+    return doc
+  })
+  const first = Promise.withResolvers()
+  store.recognize.mock.mockImplementation(async id => {
+    if (id === 'a') await first.promise
+    if (id === 'c') throw new Error('识别超时')
+    return { text: '仅供对照的原文', fields: { type: '检查', title: '报告', examName: '项目' + id, visitId: 'v999' } }
+  })
+  const page = mount('import', { source: 'chat' })
+  const task = page.onReady()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.phase, 'uploading')
+  assert.equal(page.data.recognizing, true)
+  assert.equal(imported.mock.callCount(), 4)
+  assert.equal(store.recognize.mock.callCount(), 1)
+  first.resolve()
+  await task
+  assert.equal(page.data.phase, 'complete')
+  assert.equal(page.data.batchSize, 6)
+  assert.equal(page.data.saved, 3)
+  assert.equal(page.data.retryCount, 1)
+  assert.match(page.data.rows[1].error, /网络中断/)
+  assert.match(page.data.rows[2].error, /PDF/)
+  assert.match(page.data.rows[3].error, /识别超时/)
+  assert.match(page.data.rows[4].error, /10 MB/)
+  assert.equal(page.data.rows[5].title, '项目d')
+  assert.doesNotMatch(JSON.stringify(page.data), /wxfile|仅供对照的原文/)
+  offline = false
+  await Promise.all([page.retry(), page.retry()])
+  assert.equal(page.data.retryCount, 0)
+  assert.equal(page.data.saved, 4)
+  assert.deepEqual(imported.mock.calls.map(c => c.arguments[0].name), ['a.jpg', 'b.jpg', 'c.png', 'd.jpg', 'b.jpg'])
+  assert.deepEqual(store.recognize.mock.calls.map(c => c.arguments[0]), ['a', 'c', 'd', 'b'])
+  assert.deepEqual(saved.mock.calls.map(c => c.arguments[0].id), ['a', 'd', 'b'])
+  for (const { arguments: [doc] } of saved.mock.calls) {
+    assert.equal(doc.status, 'todo')
+    assert.equal(doc.visitMode, 'auto')
+    assert.equal(doc.visitId, '')
+    assert.equal(doc.examName, '项目' + doc.id)
+    assert.doesNotMatch(JSON.stringify(doc), /仅供对照的原文/)
+  }
+  t.mock.method(store, 'getDoc', id => documents.get(id))
+  t.mock.method(store, 'listVisits', () => [])
+  t.mock.method(store, 'pathFor', () => '')
+  let reviewPage
+  wx.navigateTo = ({ url, success }) => {
+    const channel = new (require('node:events').EventEmitter)()
+    assert.equal(url, '/pages/review/index?id=d')
+    pages.review.getOpenerEventChannel = () => channel
+    reviewPage = mount('review', { id: 'd' })
+    delete pages.review.getOpenerEventChannel
+    success({ eventChannel: channel })
+  }
+  page.openItem(event({ index: 5 }))
+  assert.equal(reviewPage.data.form.examName, '项目d')
+  assert.equal(reviewPage.data.recognizedText, '仅供对照的原文')
+  assert.equal(store.recognize.mock.callCount(), 4)
+})
+
+test('批量导入跳过识别会中止当前请求，忽略迟到结果，后续原件仍保存', async t => {
+  cloud(t)
+  wx.chooseMedia = ({ success }) => success({ tempFiles: ['a', 'b', 'c'].map(tempFilePath => ({ tempFilePath })) })
+  t.mock.method(store, 'importFile', async ({ path }) => ({ doc: { ...draft, id: path } }))
+  const saved = t.mock.method(store, 'saveDoc', () => {})
+  const first = Promise.withResolvers()
+  const abort = t.mock.fn()
+  store.recognize.mock.mockImplementation((id, job) => {
+    job.task = { abort }
+    return first.promise
+  })
+  const page = mount('import', { source: 'album' })
+  const task = page.onReady()
+  await new Promise(resolve => setImmediate(resolve))
+  page.skipRecognition()
+  first.resolve({ text: '迟到结果', fields: { title: '旧标题' } })
+  await task
+  assert.equal(page.data.saved, 3)
+  assert.equal(page.data.recognizing, false)
+  assert.equal(abort.mock.callCount(), 1)
+  assert.equal(saved.mock.callCount(), 0)
+  assert.equal(store.recognize.mock.callCount(), 1)
+})
+
+test('首次使用和升级直接加载档案并默认自动识别，不写入授权记录', async t => {
+  cloud(t)
+  const { openTab } = require('../../miniprogram/services/cloud-entry')
+  wx.setStorageSync = t.mock.fn()
+  wx.showModal = t.mock.fn()
+  store.refresh = t.mock.fn(async () => null)
+  t.after(() => { delete store.refresh })
+  for (const prefs of [{}, { 'anwen-cloud-consent-v1': true }, { 'anwen-cloud-consent-v2': 'auto' }]) {
+    wx.getStorageSync = key => prefs[key] || ''
+    const steps = []
+    const page = { data: {}, setData(patch) { steps.push(patch.cloudStep); Object.assign(this.data, patch) } }
+    const render = t.mock.fn()
+    await openTab(page, render)
+    assert.deepEqual(steps, ['loading', ''])
+    assert.equal(page.data.autoRecognition, true)
+    assert.equal(render.mock.callCount(), 1)
+  }
+  assert.equal(store.refresh.mock.callCount(), 3)
+  assert.equal(wx.showModal.mock.callCount(), 0)
+  assert.equal(wx.setStorageSync.mock.callCount(), 0)
+})
+
+test('升级保留已关闭的自动识别，在我的页面可以随时切换', async t => {
+  cloud(t)
+  const { entry, autoRecognitionEnabled } = require('../../miniprogram/services/cloud-entry')
+  const prefs = new Map([['anwen-cloud-consent-v2', 'manual']])
+  wx.getStorageSync = key => prefs.get(key)
+  wx.setStorageSync = (key, value) => prefs.set(key, value)
+  const page = { ...entry, data: {}, setData(patch) { Object.assign(this.data, patch) } }
+  assert.equal(autoRecognitionEnabled(), false)
+  prefs.set('anwen-cloud-consent-v3', 'auto')
+  assert.equal(autoRecognitionEnabled(), true)
+  prefs.set('anwen-cloud-consent-v3', 'manual')
+  assert.equal(autoRecognitionEnabled(), false)
+  wx.chooseMedia = ({ success }) => success({ tempFiles: ['a', 'b'].map(tempFilePath => ({ tempFilePath })) })
+  t.mock.method(store, 'importFile', async ({ path }) => ({ doc: { ...draft, id: path } }))
+  const picker = mount('import', { source: 'album' })
+  await picker.onReady()
+  assert.equal(picker.data.saved, 2)
+  assert.equal(store.recognize.mock.callCount(), 0)
+  page.changeRecognition(event({}, true))
+  assert.equal(autoRecognitionEnabled(), true)
+  page.changeRecognition(event({}, false))
+  assert.equal(autoRecognitionEnabled(), false)
+})
+
+function review(t, doc, visits = [visit]) {
+  cloud(t)
   t.mock.method(store, 'getDoc', () => doc)
   t.mock.method(store, 'pathFor', () => '')
   t.mock.method(store, 'listVisits', () => visits)
   return mount('review', { id: doc.id })
 }
+
+test('单张新图片自动回填并存草稿，保留等待期间手填的字段，再次打开不自动发送', async t => {
+  review(t, draft)
+  const result = Promise.withResolvers()
+  store.recognize.mock.mockImplementation(() => result.promise)
+  const saved = t.mock.method(store, 'saveDoc', input => input)
+  const page = mount('review', { id: draft.id, auto: '1' })
+  assert.equal(page.data.recognizing, true)
+  page.input(event({ key: 'title' }, '我的报告'))
+  page.toggleUnknown(event({ key: 'date' }))
+  result.resolve({
+    text: '仅对照', fields: { type: '检查', examName: '胸部 CT', title: '影像报告', org: visit.org, date: visit.start }
+  })
+  await page.loaded
+  assert.equal(page.data.recognizing, false)
+  assert.equal(saved.mock.callCount(), 1)
+  const input = saved.mock.calls[0].arguments[0]
+  assert.equal(input.title, '我的报告')
+  assert.equal(input.status, 'todo')
+  assert.equal(input.dateUnknown, true)
+  assert.equal(input.examName, '胸部 CT')
+  assert.deepEqual(input.autoKeys, ['type', 'org', 'examName'])
+  assert.doesNotMatch(JSON.stringify(input), /仅对照/)
+  page.onUnload()
+  assert.equal(saved.mock.callCount(), 1)
+  for (const doc of [{ ...draft, ...input }, { ...draft, ext: 'pdf', title: '已手填' }, { ...draft, status: 'ok' }]) {
+    store.getDoc.mock.mockImplementation(() => doc)
+    await mount('review', { id: draft.id, auto: '1' }).loaded
+  }
+  assert.equal(store.recognize.mock.callCount(), 1)
+})
 
 test('识别直接覆盖手填值与未注明的日期，不自动归档，草稿不含识别全文', async t => {
   const saved = t.mock.method(store, 'saveDoc', input => input)
@@ -244,25 +426,26 @@ test('识别直接覆盖手填值与未注明的日期，不自动归档，草�
   assert.ok(!JSON.stringify(input).includes('识别样本'))
 })
 
-test('云端 OCR 返回五项后直接选中住院，清除自动值时取消匹配并保留人工修正', async t => {
+test('云端 OCR 分开填入科室和检验名称，清除自动值时取消匹配并保留人工修正', async t => {
   const page = review(t, draft)
-  const fields = { title: '检验报告单', org: visit.org, dept: visit.dept, type: '检验', date: '2026-12-01' }
+  const fields = { title: '检验报告单', org: visit.org, dept: visit.dept, type: '检验', examName: '血常规', date: '2026-12-01' }
   store.recognize.mock.mockImplementation(async () => ({ text: '仅供核对的文字', fields }))
   await page.recognize()
   assert.deepEqual(page.data.form, {
-    title: '检验报告单', org: visit.org, dept: visit.dept, type: '检验',
+    title: '检验报告单', org: visit.org, dept: visit.dept, type: '检验', examName: '血常规',
     date: '2026-12-01', dateUnknown: false, visitId: visit.id
   })
-  assert.equal(page.data.autoCount, 5)
+  assert.equal(page.data.autoCount, 6)
   assert.equal(page.data.visitMode, 'auto')
   assert.equal(page.data.visitText, intake.visitLabel(visit))
   assert.equal(page.data.candidateId, '')
   assert.equal(page.data.showText, false)
   page.input(event({ key: 'dept' }, '人工修正'))
-  assert.equal(page.data.autoCount, 4)
+  assert.equal(page.data.autoCount, 5)
   page.clearAutoFields()
   assert.equal(page.data.autoCount, 0)
   assert.equal(page.data.form.dept, '人工修正')
+  assert.equal(page.data.form.examName, '')
   assert.equal(page.data.form.type, '其他')
   assert.equal(page.data.form.org, '')
   assert.equal(page.data.form.visitId, '')
@@ -271,7 +454,7 @@ test('云端 OCR 返回五项后直接选中住院，清除自动值时取消匹
   assert.equal(page.data.form.type, '检验')
   assert.equal(page.data.form.dept, visit.dept)
   assert.equal(page.data.form.visitId, visit.id)
-  assert.equal(page.data.autoCount, 5)
+  assert.equal(page.data.autoCount, 6)
 })
 
 test('重新识别覆盖旧自动值、手选其他和未注明，拒绝无效值及就诊 ID', async t => {
@@ -292,6 +475,19 @@ test('重新识别覆盖旧自动值、手选其他和未注明，拒绝无效�
   assert.equal(page.data.form.date, '')
 })
 
+test('清除自动值时保留手工更正的项目名，未注明、改成非报告类型时更新表单', async t => {
+  const page = review(t, { ...draft, type: '检验', examName: 'CRP', autoKeys: ['type', 'examName'] })
+  page.input(event({ key: 'examName' }, 'C-反应蛋白（CRP）'))
+  page.clearAutoFields()
+  assert.equal(page.data.form.type, '检验')
+  assert.equal(page.data.form.examName, 'C-反应蛋白（CRP）')
+  assert.equal(page.data.autoCount, 0)
+  page.toggleUnknown(event({ key: 'examName' }))
+  assert.equal(page.data.form.examName, intake.unspecified)
+  page.selectType(event({}, intake.docTypes.indexOf('处方')))
+  assert.equal(page.data.form.examName, '')
+})
+
 test('识别到医院后保留另外四项并自动关联，草稿保留自动模式', async t => {
   const fields = { title: '门诊病历', type: '病历', date: '2026-12-01', org: visit.org, dept: visit.dept }
   const autoKeys = ['title', 'type', 'date', 'dept']
@@ -304,7 +500,7 @@ test('识别到医院后保留另外四项并自动关联，草稿保留自动�
   assert.equal(page.data.autoFields.org, true)
   assert.equal(page.data.orgMissing, false)
   assert.equal(store.recognize.mock.callCount(), 1)
-  assert.deepEqual(page.data.form, { ...fields, dateUnknown: false, visitId: visit.id })
+  assert.deepEqual(page.data.form, { ...fields, examName: '', dateUnknown: false, visitId: visit.id })
   await page.saveDraft()
   const savedDoc = saved.mock.calls[0].arguments[0]
   assert.equal(savedDoc.org, visit.org)
@@ -541,14 +737,42 @@ test('核对页新建后选中正确就诊，点一次确认归档，重复点�
   assert.equal(wx.redirectTo.mock.calls[0].arguments[0].url, '/pages/document/index?id=d3')
 })
 
-test('编辑已核对资料时退出不写入未确认字段，PDF 不触发图片 OCR', async t => {
+test('单份 PDF 直接进入整份识别，结果只写入待整理草稿', async t => {
+  const doc = { ...draft, name: chatFile.name, ext: 'pdf' }
+  review(t, doc)
+  const saved = t.mock.method(store, 'saveDoc', input => input)
+  t.mock.method(store, 'importFile', async () => ({ doc, duplicate: false }))
+  wx.chooseMessageFile = ({ success }) => success({ tempFiles: [chatFile] })
+  wx.redirectTo = t.mock.fn()
+  await mount('import', { source: 'chat' }).onReady()
+  const url = wx.redirectTo.mock.calls[0].arguments[0].url
+  assert.equal(url, '/pages/review/index?id=' + doc.id + '&auto=1')
+  const pending = Promise.withResolvers()
+  store.recognize.mock.mockImplementation(() => pending.promise)
+  const page = mount('review', Object.fromEntries(new URLSearchParams(url.split('?')[1])))
+  assert.equal(page.data.isImage, false)
+  assert.equal(page.data.recognizing, true)
+  assert.equal(store.recognize.mock.callCount(), 1)
+  pending.resolve({ text: 'PDF 全文', fields: { type: '检验', examName: '血常规', date: visit.start, org: visit.org } })
+  await page.loaded
+  assert.equal(page.data.form.examName, '血常规')
+  assert.equal(page.data.form.visitId, visit.id)
+  assert.equal(saved.mock.callCount(), 1)
+  const input = saved.mock.calls[0].arguments[0]
+  assert.equal(input.status, 'todo')
+  assert.doesNotMatch(JSON.stringify(input), /PDF 全文/)
+})
+
+test('已归档 PDF 可主动重新识别，退出不写入未确认字段', async t => {
   const saved = t.mock.method(store, 'saveDoc', input => input)
   const page = review(t, { ...draft, status: 'ok', ext: 'pdf' })
-  page.input(event({ key: 'title' }, '未确认的新标题'))
+  assert.equal(store.recognize.mock.callCount(), 0)
+  store.recognize.mock.mockImplementation(async () => ({ text: '样例', fields: { title: '检验报告' } }))
   await page.recognize()
+  assert.equal(page.data.form.title, '检验报告')
   page.onHide()
   page.onUnload()
-  assert.equal(store.recognize.mock.callCount(), 0)
+  assert.equal(store.recognize.mock.callCount(), 1)
   assert.equal(saved.mock.callCount(), 0)
 })
 

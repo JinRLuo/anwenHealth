@@ -16,7 +16,7 @@
   </view>
   <view class="row search">
     <image class="icon" src="/assets/search.svg" aria-hidden="true"/>
-    <input class="fill" placeholder="{{mode === 'timeline' ? '搜医院、科室、病历或报告' : '搜医院、资料名或日期'}}"
+    <input class="fill" placeholder="{{mode === 'timeline' ? '搜医院、科室、报告或检查名' : '搜医院、资料名、检查名或日期'}}"
       placeholder-class="subtle" confirm-type="search" value="{{query}}" focus="{{focusSearch}}"
       bindinput="search" bindblur="blur" maxlength="80" />
     <button wx:if="{{query}}" class="clear" aria-label="清空搜索" bindtap="clearQuery">

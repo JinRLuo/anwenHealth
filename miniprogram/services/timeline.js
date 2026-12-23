@@ -1,4 +1,5 @@
 const { today } = require('./dates')
+const { unspecified } = require('./archive')
 const colors = { '病历': 'purple', '检验': 'blue', '票据': 'blue', '处方': 'amber' }
 
 // Both accepted precisions are zero-padded and therefore sort chronologically.
@@ -27,7 +28,19 @@ function compare(a, b) {
 }
 
 function docText(doc) {
-  return [doc.title, doc.type, doc.org, doc.dept, doc.name].join(' ')
+  const exam = doc.examName && doc.examName !== unspecified ? doc.examName.replace(/\s+/g, '') : ''
+  return [doc.title, doc.type, doc.org, doc.dept, exam, doc.name].join(' ')
+}
+
+function documentTitle(doc) {
+  const title = doc.title || doc.name
+  const exam = doc.examName
+  if (!exam || exam === unspecified || title.includes(exam)) return title
+  // 同一天的多张「检验报告单」用项目名区分，保留用户自定义的标题。
+  if (!doc.title || /^(检查|检验|化验)?报告单?$/.test(title) || exam.startsWith(title.replace(/报告单?$/, ''))) {
+    return exam
+  }
+  return title + ' · ' + exam
 }
 
 function visitLabel(visit) {
@@ -113,11 +126,11 @@ function buildDocuments(visits, docs, options = {}) {
   }).sort((a, b) => compare(b.date || '', a.date || '') || compare(a.id, b.id))
     .map(doc => ({
       id: doc.id,
-      title: doc.title || doc.name,
+      title: documentTitle(doc),
       type: doc.type,
       color: colors[doc.type] || 'green',
       subtitle: (doc.org ? doc.org + ' · ' : '') + (doc.date ? doc.date.replace(/-/g, '.') : '日期未注明')
     }))
 }
 
-module.exports = { buildTimeline, buildDocuments, periodLabel }
+module.exports = { buildTimeline, buildDocuments, periodLabel, documentTitle }

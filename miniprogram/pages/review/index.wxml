@@ -11,22 +11,22 @@
         <image class="arrow" src="/assets/chevron-right.svg"/>
       </button>
       <image wx:if="{{imagePath}}" class="photo" src="{{imagePath}}" bindtap="preview" mode="aspectFit" />
-      <block wx:if="{{isImage && cloud}}">
+      <block wx:if="{{cloud}}">
         <view wx:if="{{recognizing}}" class="row ai-progress">
           <image class="ai-icon" src="/assets/ai-sparkles.svg" aria-hidden="true" />
           <view class="fill">
             <view class="ai-title">AI 正在识别并解析资料</view>
-            <view class="ai-detail">提取医院、科室、日期等信息</view>
+            <view class="ai-detail">{{isImage ? '提取医院、科室、日期和检查名称等信息' : '正在读取整份 PDF 并提取报告信息'}}</view>
           </view>
           <button class="link small-btn" bindtap="cancelRecognition">取消识别</button>
         </view>
         <block wx:else>
-          <button class="secondary ai-action" bindtap="recognize">
+          <button class="{{recognizedText || autoCount ? 'link ai-again' : 'secondary ai-action'}}" bindtap="recognize">
             <image class="ai-icon" src="/assets/ai-sparkles.svg" aria-hidden="true" />
-            {{ocrError ? '重试 AI 识别' : (recognizedText ? '再次使用 AI 识别' : 'AI 识别并填入')}}
+            {{ocrError ? '重试 AI 识别' : (recognizedText || autoCount ? '再次使用 AI 识别' : 'AI 识别并填入')}}
           </button>
           <view class="muted ai-note">
-            <view>点击即同意将图片发送至第三方 AI 服务。</view>
+            <view>识别时会将{{isImage ? '图片' : 'PDF 原件'}}发送至第三方 AI 服务。</view>
             <view>仅覆盖识别到的字段，识别全文不存入档案。</view>
           </view>
         </block>
@@ -34,7 +34,7 @@
         <view wx:if="{{recognizedText && !recognizing}}" class="results">
           <view wx:if="{{ocrError}}" class="muted">本次未更新表单，以下保留上次识别结果。</view>
           <view wx:elif="{{!suggestions.length}}" class="muted">已识别文字，未找到明确的资料字段。请对照原件填写。</view>
-          <button class="link toggle" bindtap="toggleText">{{showText ? '收起识别结果' : '查看识别结果与全文'}}</button>
+          <button class="link toggle" bindtap="toggleText">{{showText ? '收起识别结果' : (isImage ? '查看识别结果与全文' : '查看识别结果与原文')}}</button>
           <view wx:if="{{showText}}">
             <view class="line" wx:for="{{suggestions}}" wx:key="key">
               <view class="fill">
@@ -46,8 +46,7 @@
           </view>
         </view>
       </block>
-      <view wx:elif="{{isImage}}" class="muted explain">请对照原件手动填写。图片需存入云空间后才能识别。</view>
-      <view wx:else class="muted explain">请打开 PDF 对照填写，当前仅支持图片文字识别。</view>
+      <view wx:else class="muted explain">请对照原件手动填写。资料需存入云空间后才能识别。</view>
     </view>
 
     <view class="card">
@@ -64,6 +63,17 @@
       <picker mode="selector" range="{{types}}" value="{{typeIndex}}" bindchange="selectType">
         <view class="control between">{{form.type}}<image class="arrow" src="/assets/chevron-down.svg" /></view>
       </picker>
+
+      <block wx:if="{{form.type === '检查' || form.type === '检验'}}">
+        <view class="between label-line">
+          <view>{{form.type}}名称<text wx:if="{{autoFields.examName}}" class="tag">自动填入</text></view>
+          <button class="link" data-key="examName" bindtap="toggleUnknown">{{form.examName === unspecified ? '手动填写' : unspecified}}</button>
+        </view>
+        <view class="control row">
+          <input value="{{form.examName}}" maxlength="100" aria-label="{{form.type}}名称"
+            placeholder="{{form.type === '检查' ? '例如 胸部 CT 平扫' : '例如 血常规'}}" data-key="examName" bindinput="input" />
+        </view>
+      </block>
 
       <view class="between label-line">
         <view>资料日期<text wx:if="{{autoFields.date}}" class="tag">自动填入</text></view>
@@ -85,11 +95,11 @@
       </view>
       <view wx:if="{{orgMissing && !recognizing && !ocrError && (!form.org || form.org === unspecified || autoFields.org)}}" class="muted field-hint">本次未识别到医院或机构，请对照原件核对。</view>
       <view class="between label-line">
-        <view>科室或检查名<text wx:if="{{autoFields.dept}}" class="tag">自动填入</text></view>
+        <view>科室<text wx:if="{{autoFields.dept}}" class="tag">自动填入</text></view>
         <button class="link" data-key="dept" bindtap="toggleUnknown">{{form.dept === unspecified ? '手动填写' : unspecified}}</button>
       </view>
       <view class="control row">
-        <input value="{{form.dept}}" maxlength="100" aria-label="科室或检查名" placeholder="例如 消化内科" data-key="dept" bindinput="input" />
+        <input value="{{form.dept}}" maxlength="100" aria-label="科室" placeholder="例如 消化内科" data-key="dept" bindinput="input" />
       </view>
     </view>
 

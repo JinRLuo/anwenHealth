@@ -44,14 +44,14 @@ test('页面、组件、事件、导航和静态资源引用完整', () => {
 
 const providerNames = /阿里云|通义|千问|百炼|qwen|dashscope/i
 
-test('隐私说明区分档案存储和主动选择的 AI 识别，不展示服务商或技术细节', t => {
+test('隐私说明告知图片自动识别、关闭方式和全文处理，不展示服务商或技术细节', t => {
   const { entry } = require('../../miniprogram/services/cloud-entry')
   global.wx = { showModal: t.mock.fn() }
   t.after(() => { delete global.wx })
   entry.privacy()
   const { content, showCancel } = wx.showModal.mock.calls[0].arguments[0]
   assert.match(content, /自动上传.*加密存储.*最近删除/)
-  assert.match(content, /仅当你选择 AI 识别.*当前图片.*第三方 AI 服务.*全文不存入档案/)
+  assert.match(content, /默认开启自动识别.*新上传的图片和 PDF 原件.*第三方 AI 服务.*全文不存入档案.*关闭/)
   assert.doesNotMatch(content, providerNames)
   assert.doesNotMatch(content, /OCR|OSS|私有存储|服务器/)
   assert.equal(showCancel, false)
@@ -80,14 +80,16 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
     assert.ok(tree.children.length > 0, name)
     assert.doesNotMatch(JSON.stringify(tree), /本人档案|云端保存|隐私与数据/)
     if (['pages/home/index', 'pages/me/index', 'pages/archive/index'].includes(name)) {
-      for (const [step, label] of [['consent', '同意并登录'], ['legacy', '同意并迁移'], ['error', '重新读取']]) {
-        const gate = JSON.stringify(render({ ...state, cloudStep: step, legacy: { visits: 2, docs: 4 } }, {}))
+      for (const [step, label] of [['loading', '加载中'], ['legacy', '同意并迁移'], ['error', '重新读取']]) {
+        const gate = JSON.stringify(render({ ...state, cloudStep: step, cloudMessage: '加载中', legacy: { visits: 2, docs: 4 } }, {}))
         assert.ok(gate.includes(label), name + ' ' + step)
+        assert.doesNotMatch(gate, /同意并登录|开启自动识别|仅登录，手动整理/)
         assert.doesNotMatch(gate, /最近就诊|已归档资料|记就诊/)
       }
       for (const handler of ['connect', 'migrate', 'skipMigration', 'privacy']) assert.equal(typeof def[handler], 'function')
     }
     if (name === 'pages/me/index') {
+      assert.match(JSON.stringify(render({ ...state, cloud: true }, {})), /上传后自动识别.*第三方 AI 服务.*changeRecognition/)
       for (const failed of [false, true]) {
         const content = JSON.stringify(render({ ...state, failed }, {}))
         assert.match(content, /"openType":"share"/)
@@ -106,6 +108,7 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       assert.doesNotMatch(preview, /最近就诊|测试医院|wx-button|visit-list/)
       assert.match(JSON.stringify(tree), /最近就诊/)
       assert.match(JSON.stringify(tree), /微信聊天.*拍照.*相册/)
+      assert.match(JSON.stringify(render({ ...state, autoRecognition: true }, {})), /最多 9 份.*第三方 AI 自动识别/)
     }
     if (name === 'pages/import/index') {
       const content = JSON.stringify(tree)
@@ -117,6 +120,15 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       assert.match(uploading, /正在上传/)
       assert.doesNotMatch(uploading, /微信聊天|重新上传/)
       assert.match(JSON.stringify(render({ ...state, phase: 'retry', file }, {})), /重新上传/)
+      const rows = [
+        { index: 0, title: '血常规', canOpen: true, label: '已自动填入 6 项' },
+        { index: 1, title: '照片', error: '网络中断', label: '上传失败' }
+      ]
+      const batch = JSON.stringify(render({ ...state, rows, batchSize: 2, saved: 1, retryCount: 1, phase: 'complete' }, {}))
+      assert.match(batch, /添加结果.*2 份.*已新增 1 份.*血常规.*已自动填入 6 项.*网络中断.*重新上传失败的 1 份.*继续添加/)
+      const busy = JSON.stringify(render({ ...state, rows, batchSize: 2, recognizing: true, phase: 'uploading' }, {}))
+      assert.match(busy, /跳过剩余识别/)
+      assert.doesNotMatch(busy, /重新上传|继续添加/)
     }
     if (name === 'components/visit-list/index') {
       const content = JSON.stringify(tree)
@@ -130,13 +142,24 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
         autoFields: { title: true, type: true, org: true, dept: true, date: true }, autoCount: 5
       }
       const initial = JSON.stringify(render({ ...state, ready: true, cloud: true, isImage: true }, {}))
-      assert.match(initial, /AI 识别并填入.*点击即同意.*第三方 AI 服务.*全文不存入档案/)
+      assert.match(initial, /AI 识别并填入.*第三方 AI 服务.*全文不存入档案/)
+      assert.doesNotMatch(initial, /同意|授权/)
       const progress = JSON.stringify(render({ ...review, recognizing: true, showText: true }, {}))
-      assert.match(progress, /AI 正在识别并解析资料.*提取医院、科室、日期等信息.*取消识别/)
+      assert.match(progress, /AI 正在识别并解析资料.*提取医院、科室、日期和检查名称等信息.*取消识别/)
       assert.doesNotMatch(progress, /点击即同意|再次使用|识别并填入|重试|仅供对照的样本文字|查看识别结果/)
       const collapsed = JSON.stringify(render(review, {}))
+      assert.doesNotMatch(collapsed, /科室或检查名|examName/)
+      for (const type of ['检查', '检验']) {
+        const report = JSON.stringify(render({
+          ...review, form: { ...review.form, type, examName: '示例项目' }, autoFields: { examName: true }
+        }, {}))
+        assert.match(report, new RegExp(type + '名称.*自动填入.*示例项目.*科室'))
+      }
       assert.match(collapsed, /再次使用 AI 识别/)
-      for (const variant of [{ cloud: false }, { isImage: false }]) {
+      const pdf = JSON.stringify(render({ ...review, isImage: false }, {}))
+      assert.match(pdf, /再次使用 AI 识别.*PDF 原件.*第三方 AI 服务/)
+      assert.doesNotMatch(pdf, /仅支持图片|请手动填写/)
+      for (const variant of [{ cloud: false }, { cloud: false, isImage: false }]) {
         const manual = JSON.stringify(render({ ...review, ...variant }, {}))
         assert.doesNotMatch(manual, /AI 识别|AI 正在|第三方 AI 服务|取消识别/)
         assert.doesNotMatch(manual, providerNames)

@@ -137,7 +137,7 @@ function servers(repo, login, ocr = recognize, { payment = virtualPayment(), pus
       const controller = new AbortController()
       res.on('close', () => controller.abort())
       try {
-        const { bytes } = await repo.original(owner, job[1], true)
+        const { bytes } = await repo.original(owner, job[1])
         if (!res.destroyed) send(res, await ocr(bytes, controller.signal))
       } finally { recognizing = false }
       return

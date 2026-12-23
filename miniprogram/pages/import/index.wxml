@@ -23,15 +23,41 @@
         <button class="primary retry" bindtap="retry">重新上传</button>
       </block>
     </view>
-    <view wx:if="{{phase === 'idle' || phase === 'retry'}}" class="card">
-      <view class="heading">{{phase === 'retry' ? '重新选择资料' : '选择资料来源'}}</view>
+    <view wx:if="{{batchSize > 1}}">
+      <view class="between summary">
+        <view class="heading">{{phase === 'complete' ? '添加结果' : '正在添加'}} · {{batchSize}} 份</view>
+        <text class="link">已新增 {{saved}} 份</text>
+      </view>
+      <view wx:if="{{phase === 'uploading'}}" class="between batch-note">
+        <text class="muted fill">可先核对已完成的资料。返回上页会中止剩余任务。</text>
+        <button wx:if="{{recognizing}}" class="link" bindtap="skipRecognition">跳过剩余识别</button>
+      </view>
+      <view wx:else class="muted batch-note">点开资料核对并归档，也可稍后在「待整理」中继续。</view>
+      <view class="card line-list">
+        <button wx:for="{{rows}}" wx:key="index" class="line" data-index="{{item.index}}" bindtap="openItem"
+          hover-class="{{item.canOpen ? 'button-hover' : 'none'}}">
+          <image class="icon" src="{{item.pdf ? '/assets/file-text.svg' : '/assets/file-image.svg'}}" />
+          <view class="fill">
+            <view class="line-title">{{item.index + 1}}. {{item.title}}</view>
+            <view wx:if="{{item.detail}}" class="muted">{{item.detail}}</view>
+            <view class="muted">{{item.label}}</view>
+            <view wx:if="{{item.error}}" class="error-text">{{item.error}}</view>
+          </view>
+          <image wx:if="{{item.canOpen}}" src="/assets/chevron-right.svg" class="arrow"/>
+        </button>
+      </view>
+      <button wx:if="{{phase === 'complete' && retryCount}}" class="primary batch-retry" bindtap="retry">重新上传失败的 {{retryCount}} 份</button>
+    </view>
+    <view wx:if="{{phase === 'idle' || phase === 'retry' || phase === 'complete'}}" class="card">
+      <view class="heading">{{phase === 'retry' ? '重新选择资料' : phase === 'complete' ? '继续添加' : '选择资料来源'}}</view>
       <view class="row sources">
         <button wx:for="{{sources}}" wx:key="id" class="fill" data-source="{{item.id}}" bindtap="choose">
           <image class="icon" src="/assets/{{item.icon}}.svg"/>
           {{item.label}}
         </button>
       </view>
-      <view class="muted">支持 PDF、JPG、PNG，单份不超过 {{fileLimit}}。</view>
+      <view class="muted">聊天和相册一次最多选 {{batchLimit}} 份。支持 PDF、JPG、PNG，单份不超过 {{fileLimit}}。</view>
+      <view wx:if="{{autoRecognition}}" class="muted">图片和 PDF 原件由第三方 AI 自动识别并填入草稿。每份 PDF 最多识别 50 页。</view>
       <view wx:if="{{error && !file}}" class="error-text">{{error}}</view>
     </view>
   </block>

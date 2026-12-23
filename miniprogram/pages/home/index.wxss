@@ -11,7 +11,10 @@
   background: radial-gradient(circle at 95% 8%, #38bca6, transparent 55%), linear-gradient(125deg,#065749,#008878);
   box-shadow: 0 12rpx 22rpx rgba(0,102,85,.10);
 }
-.headline { font-size: 42rpx; font-weight: 600; margin: 0 0 40rpx 12rpx; }
+.headline { font-size: 42rpx; font-weight: 600; margin-left: 12rpx; }
+.hint, .ai-hint { font-size: 24rpx; color: #e1fff9; }
+.hint { margin: 4rpx 0 30rpx 12rpx; }
+.ai-hint { margin-top: 20rpx; text-align: center; }
 .sources { position: relative; }
 .source {
   justify-content: center; flex: 1; background: #f5fffc; color: #08483e;

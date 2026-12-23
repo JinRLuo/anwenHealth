@@ -29,6 +29,11 @@
     </view>
   </block>
   <view class="card line-list">
+    <label wx:if="{{cloud}}" class="line">
+      <image class="icon" src="/assets/ai-sparkles.svg" aria-hidden="true"/>
+      <view class="fill">上传后自动识别<view class="muted">新图片和 PDF 原件会发送至第三方 AI 服务，自动填入草稿。</view></view>
+      <switch color="#007769" checked="{{autoRecognition}}" bindchange="changeRecognition" />
+    </label>
     <button class="line" open-type="share">
       <image class="icon" src="/assets/messages-square.svg" aria-hidden="true"/>
       <text class="fill">分享小程序给朋友</text>

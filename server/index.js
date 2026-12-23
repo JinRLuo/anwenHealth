@@ -18,7 +18,7 @@ async function main() {
   const push = wechatPush({ token: WX_PUSH_TOKEN, aesKey: WX_PUSH_AES_KEY, appid: WX_APP_ID })
   const payment = virtualPayment(push.enabled ? { offerId: XPAY_OFFER_ID, appKey: XPAY_APP_KEY, env: Number(XPAY_ENV) } : {})
   if (!payment.enabled) console.warn('未完整配置虚拟支付，会员购买入口已关闭。')
-  if (!process.env.DASHSCOPE_API_KEY?.trim()) console.warn('未配置百炼 API Key，图片识别已关闭。')
+  if (!process.env.DASHSCOPE_API_KEY?.trim()) console.warn('未配置百炼 API Key，资料识别已关闭。')
   const directory = join(__dirname, 'data')
   mkdirSync(directory, { recursive: true })
   const storage = STORAGE === 'oss'

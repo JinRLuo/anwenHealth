@@ -20,18 +20,20 @@
 <block wx:elif="{{cloudStep}}"><template is="cloudEntry" data="{{cloudStep, cloudMessage, legacy}}"/></block>
 <view wx:else class="page">
   <button class="search row" bindtap="archive" data-intent="search">
-    <image class="icon" src="/assets/search.svg"/>搜医院、报告名称或日期
+    <image class="icon" src="/assets/search.svg"/>搜医院、报告、检查名或日期
   </button>
   <view class="hero">
     <view class="folder" aria-hidden="true">
       <view class="paper"></view><view class="cover"><image src="/assets/plus.svg"/></view>
     </view>
     <view class="headline">添加就诊资料</view>
+    <view class="hint">聊天和相册可多选，最多 {{batchLimit}} 份</view>
     <view class="between sources">
       <button wx:for="{{sources}}" wx:key="id" data-source="{{item.id}}" class="row source" bindtap="add">
         <image class="icon" src="/assets/{{item.icon}}.svg"/>{{item.label}}
       </button>
     </view>
+    <view wx:if="{{autoRecognition}}" class="ai-hint">图片和 PDF 原件由第三方 AI 自动识别并填入草稿</view>
   </view>
 
   <view class="notice" wx:if="{{failed}}">未能读取档案，请稍后重试。</view>

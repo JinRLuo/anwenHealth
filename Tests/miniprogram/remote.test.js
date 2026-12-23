@@ -52,6 +52,28 @@ test('整批迁移在首份上传前检查单份和总大小，显示服务端�
   assert.equal(wx.uploadFile.mock.callCount(), 0)
 })
 
+test('每份 PDF 只请求一次，网络失败、空结果或取消时不返回字段', async t => {
+  const client = setup(t, { revision: 2, visits: [], docs: [{ id: 'd2', status: 'todo', ext: 'pdf' }] })
+  await client.refresh()
+  let payload
+  wx.request = t.mock.fn(({ url, success, fail }) => {
+    assert.ok(url.endsWith('/v1/ocr/d2?provider=qwen'))
+    if (!payload) return fail({})
+    success({ statusCode: 200, data: payload })
+  })
+  await assert.rejects(client.recognize('d2'), /网络/)
+  payload = { text: '', fields: { title: '报告' } }
+  await assert.rejects(client.recognize('d2'), /未识别到文字/)
+  payload.text = '报告原文'
+  const job = {}
+  const pending = client.recognize('d2', job)
+  job.cancelled = true
+  await assert.rejects(pending, /停止/)
+  await assert.rejects(client.recognize('d2', job), /停止/)
+  assert.equal(wx.request.mock.callCount(), 3)
+  assert.equal(client.getDoc('d2').title, undefined)
+})
+
 test('微信拦截请求时明确指出合法域名类别，修正后可直接重新读取', async t => {
   const client = setup(t)
   const original = wx.request

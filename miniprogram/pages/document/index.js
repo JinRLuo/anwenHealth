@@ -3,6 +3,7 @@ const { onShareAppMessage } = require('../../services/share')
 const preview = require('../../services/preview')
 const { describe } = require('../../services/dates')
 const { showDetail, notify } = require('../../services/navigation')
+const { documentTitle } = require('../../services/timeline')
 
 Page({
   onShareAppMessage,
@@ -16,7 +17,7 @@ Page({
       const visit = doc.visitId ? store.getVisit(doc.visitId) : null
       const others = !visit || doc.status !== 'ok' ? [] : store.listDocs()
         .filter(d => d.id !== doc.id && d.status === 'ok' && d.visitId === visit.id)
-        .map(d => ({ id: d.id, title: d.title, type: d.type, date: d.date }))
+        .map(d => ({ id: d.id, title: documentTitle(d), type: d.type, date: d.date }))
         .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
       this.setData({
         doc, visit, others, visitLabel: visit ? describe(visit) : '',

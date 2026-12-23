@@ -2,6 +2,7 @@ const store = require('../../services/store')
 const { onShareAppMessage } = require('../../services/share')
 const { withinVisit, describe } = require('../../services/dates')
 const { notify } = require('../../services/navigation')
+const { documentTitle } = require('../../services/timeline')
 
 Page({
   onShareAppMessage,
@@ -15,7 +16,7 @@ Page({
         .filter(d => d.status === 'ok' && !d.visitId)
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
         .map(d => ({
-          id: d.id, title: d.title, org: d.org, date: d.date || '未注明日期', selected: false,
+          id: d.id, title: documentTitle(d), org: d.org, date: d.date || '未注明日期', selected: false,
           mismatch: d.org !== visit.org || !withinVisit(visit, d.date)
         }))
       this.setData({ rows, visitsLabel: visit.org + ' · ' + describe(visit) })

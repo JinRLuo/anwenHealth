@@ -67,7 +67,7 @@ test('原件逐字节持久化。待核对、草稿、跨月住院和出院后�
   assert.equal(store.getVisit(v.id).end, stay.end)
 })
 
-test('自动填入的来源标记仅限五个表单字段，重开草稿时保留，归档后移除', async () => {
+test('自动填入的来源标记仅限表单字段，重开草稿时保留，归档后移除', async () => {
   fs.entries.set(source.path, Buffer.from('ffd8ffe012345678', 'hex'))
   const { doc } = await store.importFile({ path: source.path, source: '拍照' })
   const saved = store.saveDoc({ id: doc.id, title: '检验报告单', typeChosen: true, autoKeys: ['title', 'visitId', 'name'], recognizedText: '识别全文' })
@@ -82,6 +82,26 @@ test('自动填入的来源标记仅限五个表单字段，重开草稿时保�
   const done = store.saveDoc({ id: doc.id, ...reviewed })
   assert.equal(done.autoKeys, undefined)
   assert.equal(done.typeChosen, undefined)
+})
+
+test('检查名与科室分别保存，检验名称可更正，改成非报告类型后不残留', async () => {
+  const { doc } = await store.importFile(source)
+  assert.equal(doc.examName, '')
+  const draft = store.saveDoc({
+    id: doc.id, ...reviewed, type: '检验', examName: ' 流感A+B抗原检测 ', status: 'todo',
+    autoKeys: ['dept', 'examName'], visitMode: 'auto'
+  })
+  assert.deepEqual(draft.autoKeys, ['dept', 'examName'])
+  assert.equal(draft.examName, '流感A+B抗原检测')
+  assert.throws(() => store.saveDoc({ id: doc.id, examName: '字'.repeat(101) }), /100/)
+  const done = store.saveDoc({ id: doc.id, examName: '血常规五分类', status: 'ok' })
+  assert.equal(done.autoKeys, undefined)
+  assert.equal(store.getVisit(done.visitId).dept, reviewed.dept)
+  store.removeDoc(done.id)
+  store.restoreDoc(done.id)
+  reload()
+  assert.equal(store.getDoc(done.id).examName, '血常规五分类')
+  assert.equal(store.saveDoc({ id: doc.id, type: '病历' }).examName, '')
 })
 
 test('自动新建门诊和资料一次提交，草稿、校验失败、写入失败及重试均不留空就诊', async () => {

@@ -1,6 +1,7 @@
 const store = require('../../services/store')
 const { onShareAppMessage } = require('../../services/share')
 const { showDetail } = require('../../services/navigation')
+const { documentTitle } = require('../../services/timeline')
 
 function describeDate(visit, doc) {
   if (!doc.date) return '日期未注明'
@@ -25,7 +26,7 @@ Page({
       this.docs = linked.filter(doc => doc.status === 'ok').sort((a, b) =>
         (a.date || '9999').localeCompare(b.date || '9999') || a.createdAt - b.createdAt)
         .map(doc => ({
-          id: doc.id, title: doc.title, type: doc.type,
+          id: doc.id, title: documentTitle(doc), type: doc.type,
           color: ({ '病历': 'purple', '检验': 'blue', '票据': 'blue', '处方': 'amber' })[doc.type] || 'green',
           subtitle: [doc.date, doc.ext.toUpperCase()].filter(Boolean).join(' · '),
           note: describeDate(visit, doc)

@@ -1,6 +1,6 @@
 const { openTab, entry } = require('../../services/cloud-entry')
 const store = require('../../services/store')
-const { sources } = require('../../services/intake')
+const { sources, batchLimit } = require('../../services/intake')
 const { buildTimeline } = require('../../services/timeline')
 const { onShareAppMessage, onShareTimeline } = require('../../services/share')
 
@@ -11,7 +11,7 @@ Page({
 
   data: {
     timelinePreview: false,
-    sources,
+    sources, batchLimit,
     recent: [], pending: 0, unlinked: 0, failed: false
   },
 

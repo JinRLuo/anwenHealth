@@ -1,6 +1,7 @@
 const store = require('../../services/store')
 const { onShareAppMessage } = require('../../services/share')
 const { notify, showDetail } = require('../../services/navigation')
+const { documentTitle } = require('../../services/timeline')
 
 Page({
   onShareAppMessage,
@@ -21,7 +22,7 @@ Page({
       this.setData({
         failed: false,
         rows: docs.sort((a, b) => b[key] - a[key]).map(doc => ({
-          id: doc.id, name: doc.title || doc.name, source: doc.source, ext: doc.ext.toUpperCase()
+          id: doc.id, name: documentTitle(doc), source: doc.source, ext: doc.ext.toUpperCase()
         }))
       })
     } catch (_) { this.setData({ rows: [], failed: true }) }

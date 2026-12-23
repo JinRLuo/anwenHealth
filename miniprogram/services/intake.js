@@ -1,6 +1,7 @@
-const { isDate, today, withinVisit } = require('./dates')
-const { docTypes, unspecified, nameKey, planVisit } = require('./archive')
+const { withinVisit } = require('./dates')
+const { docTypes, unspecified, nameKey, planVisit, fieldNames, isReport, recognizedFields } = require('./archive')
 const { checkUpload } = require('./storage-limits')
+const batchLimit = 9
 const sources = [
   { id: 'chat', label: '微信聊天', icon: 'messages-square' },
   { id: 'camera', label: '拍照', icon: 'camera' },
@@ -40,13 +41,16 @@ function choose(source) {
     if (!wx[picker]) return reject(new Error('当前微信不支持该方式，请更新微信或换一种方式。'))
     wx[picker]({
       ...options,
-      count: 1,
+      count: source === 'camera' ? 1 : batchLimit,
       success(result) {
-        try {
-          resolve(selectedFile(source, result.tempFiles && result.tempFiles[0]))
-        } catch (error) {
-          reject(error)
-        }
+        const files = result.tempFiles || []
+        if (!files.length) return resolve(null)
+        // 单个无效文件不影响同批其他原件。
+        resolve(files.map(file => {
+          try { return selectedFile(source, file) } catch (error) {
+            return { title: file && file.name || '文件', error: error.message }
+          }
+        }))
       },
       fail(error) {
         if (/cancel/i.test(error.errMsg || '')) return resolve(null)
@@ -102,20 +106,15 @@ function reviewContext(form, visits, visitMode = '') {
   }
 }
 
-// 只接受五个资料字段。就诊 ID 由档案匹配或用户指定，不接受模型返回的 ID。
-function suggestions(fields) {
-  const names = { title: '资料名称', type: '资料类型', date: '资料日期', org: '医院或机构', dept: '科室或检查名' }
-  const items = []
-  for (const key of Object.keys(names)) {
-    const value = typeof fields[key] === 'string' ? fields[key].trim() : ''
-    if (!value || value === unspecified || value.length > 100) continue
-    if (key === 'date' && (!isDate(value) || value > today())) continue
-    if (key === 'type' && !docTypes.includes(value)) continue
-    items.push({ key, name: names[key], value })
-  }
-  return items
+function suggestions(input, currentType) {
+  const fields = recognizedFields(input)
+  const type = fields.type || currentType
+  if (!isReport(type)) delete fields.examName
+  return Object.keys(fields).map(key => ({
+    key, name: key === 'examName' && type === '检验' ? '检验名称' : fieldNames[key], value: fields[key]
+  }))
 }
 
 module.exports = {
-  sources, choose, preview, visitLabel, visitOptions, docTypes, unspecified, reviewContext, suggestions
+  sources, batchLimit, choose, preview, visitLabel, visitOptions, docTypes, unspecified, reviewContext, suggestions, isReport
 }

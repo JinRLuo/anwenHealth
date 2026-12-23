@@ -2,7 +2,27 @@ const { isDate, today, withinVisit } = require('./dates')
 
 const docTypes = ['检验', '检查', '病历', '处方', '票据', '其他']
 const unspecified = '原件未注明'
+const fieldNames = {
+  title: '资料名称', type: '资料类型', date: '资料日期', org: '医院或机构', dept: '科室', examName: '检查名称'
+}
+const isReport = type => type === '检查' || type === '检验'
 const copy = item => item && (item.autoKeys ? { ...item, autoKeys: [...item.autoKeys] } : { ...item })
+
+// 服务端和小程序共用识别白名单。就诊归属和归档状态只能由档案流程决定。
+function recognizedFields(input) {
+  const fields = {}
+  for (const key of Object.keys(fieldNames)) {
+    const value = input && typeof input[key] === 'string' ? input[key].trim() : ''
+    if (!value || value === unspecified || value.length > 100) continue
+    if (key === 'date' && (!isDate(value) || value > today())) continue
+    if (key === 'type' && !docTypes.includes(value)) continue
+    fields[key] = value
+  }
+  if ((fields.type && !isReport(fields.type)) || /^(检查|检验|化验)?报告单?$/.test(fields.examName)) {
+    delete fields.examName
+  }
+  return fields
+}
 
 // 仅比较时消除常见的识别排版差异，保留院区、分院等名称信息。
 function nameKey(value = '') {
@@ -10,7 +30,7 @@ function nameKey(value = '') {
   return key === unspecified ? '' : key
 }
 
-// 核对页预览和实际归档共用这套规则。资料的科室也可能是检查名。
+// 核对页预览和实际归档共用这套规则。检查项目不参与科室匹配。
 function planVisit({ org = '', date, dept = '' }, visits) {
   const hospital = nameKey(org)
   if (!hospital || !isDate(date) || date > today()) return {}
@@ -100,6 +120,7 @@ function createArchive(files) {
     const fields = { ...prior, ...input }
     const { type, status } = fields
     const title = text(fields.title)
+    const examName = isReport(type) ? text(fields.examName) : ''
     const org = text(fields.org)
     const dept = text(fields.dept)
     const date = text(fields.date)
@@ -130,7 +151,7 @@ function createArchive(files) {
     }
     // Only reviewed fields are editable. Never replace a path, file name or
     // byte count with form values.
-    const doc = { ...prior, title, type, org, dept, date, dateUnknown, visitId, status }
+    const doc = { ...prior, title, type, org, dept, examName, date, dateUnknown, visitId, status }
     // 归档后去掉草稿标记，明确选择的「暂不关联」在下次识别时仍有效。
     delete doc.autoKeys
     delete doc.typeChosen
@@ -140,7 +161,7 @@ function createArchive(files) {
       if (visitMode === 'auto') doc.visitMode = 'auto'
       if (fields.typeChosen === true) doc.typeChosen = true
       if (Array.isArray(fields.autoKeys)) {
-        const keys = ['title', 'type', 'date', 'org', 'dept'].filter(key =>
+        const keys = Object.keys(fieldNames).filter(key =>
           fields.autoKeys.includes(key) && doc[key] && doc[key] !== unspecified)
         if (keys.length) doc.autoKeys = keys
       }
@@ -191,7 +212,7 @@ function createArchive(files) {
     return {
       id: 'd' + (snapshot.revision + 1), ext, size, source,
       name: name || (ext === 'pdf' ? '资料.pdf' : '照片.' + ext),
-      status: 'todo', visitId, title: '', org: '', dept: '',
+      status: 'todo', visitId, title: '', org: '', dept: '', examName: '',
       type: '其他', date: '', dateUnknown: false, createdAt: now, updatedAt: now
     }
   }
@@ -202,4 +223,4 @@ function createArchive(files) {
   }
 }
 
-module.exports = { createArchive, docTypes, unspecified, copy, nameKey, planVisit }
+module.exports = { createArchive, docTypes, unspecified, copy, nameKey, planVisit, isReport, fieldNames, recognizedFields }
