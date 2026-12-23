@@ -2,7 +2,13 @@ package cn.anwen.health;
 
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.*;
+import javax.net.ssl.*;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
 import static cn.anwen.health.Fields.*;
@@ -58,5 +64,78 @@ class RulesTest {
         assertThat(requests).hasSize(3);
         assertThat(requests.get(1).at("/ocr_options/task").asText()).isEqualTo("document_parsing");
         assertThat(requests.get(2).toString()).doesNotContain("file_data");
+        assertThat(requests.get(2).at("/input/0/content/0/text").asText())
+                .contains("\"examName\":\"\"")
+                .doesNotContain("无可见文字时 text 也留空");
+    }
+
+    private static HttpResponse<byte[]> httpResponse(int status, String body) {
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+        return new HttpResponse<>() {
+            public int statusCode() { return status; }
+            public HttpRequest request() { return null; }
+            public Optional<HttpResponse<byte[]>> previousResponse() { return Optional.empty(); }
+            public HttpHeaders headers() { return HttpHeaders.of(Map.of(), (a, b) -> true); }
+            public byte[] body() { return bytes; }
+            public Optional<SSLSession> sslSession() { return Optional.empty(); }
+            public URI uri() { return URI.create("https://dashscope.aliyuncs.com/compatible-mode/v1/responses"); }
+            public HttpClient.Version version() { return HttpClient.Version.HTTP_1_1; }
+        };
+    }
+
+    private static HttpClient stubHttp(Queue<HttpResponse<byte[]>> responses) {
+        return new HttpClient() {
+            public Optional<CookieHandler> cookieHandler() { return Optional.empty(); }
+            public Optional<Duration> connectTimeout() { return Optional.empty(); }
+            public Redirect followRedirects() { return Redirect.NEVER; }
+            public Optional<ProxySelector> proxy() { return Optional.empty(); }
+            public SSLContext sslContext() { return null; }
+            public SSLParameters sslParameters() { return null; }
+            public Optional<Authenticator> authenticator() { return Optional.empty(); }
+            public Version version() { return Version.HTTP_1_1; }
+            public Optional<Executor> executor() { return Optional.empty(); }
+            @SuppressWarnings("unchecked")
+            public <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> handler) {
+                return (HttpResponse<T>) Objects.requireNonNull(responses.poll());
+            }
+            public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest req, HttpResponse.BodyHandler<T> handler) {
+                throw new UnsupportedOperationException();
+            }
+            public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest req, HttpResponse.BodyHandler<T> handler,
+                    HttpResponse.PushPromiseHandler<T> push) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    @Test void pdfPageLimitParsesTopLevelAndNestedDashScopeErrors() throws Exception {
+        var parsed = object().put("status","completed");
+        parsed.putArray("output").addObject().put("type","message").put("role","assistant")
+                .put("status","completed").putArray("content").addObject().put("type","output_text")
+                .put("text","第 1/11 页 体检报告");
+        var extracted = object().put("status","completed");
+        extracted.putArray("output").addObject().put("type","message").put("role","assistant")
+                .put("status","completed").putArray("content").addObject().put("type","output_text")
+                .put("text","{\"title\":\"健康体检报告\",\"type\":\"检查\",\"date\":\"2023-07-17\",\"org\":\"示例医院\",\"dept\":\"\",\"examName\":\"\"}");
+        var queue = new ArrayDeque<>(List.of(
+                httpResponse(400,"{\"request_id\":\"r1\",\"code\":\"InvalidParameter\",\"message\":\"<400> InternalError.Algo.InvalidParameter: VLOCR input PDF page count (11) exceeds limit (10)\"}"),
+                httpResponse(200,parsed.toString()),
+                httpResponse(200,extracted.toString()),
+                httpResponse(400,"{\"error\":{\"message\":\"PDF page count (12) exceeds limit (10)\"}}"),
+                httpResponse(400,"{\"message\":\"PDF page count (51) exceeds limit (10)\"}"),
+                httpResponse(400,"not-json")
+        ));
+        var service = new Qwen(json,stubHttp(queue),config);
+        var result = service.recognize(new Originals.Original("pdf","%PDF-1.4\n%%EOF".getBytes()));
+        assertThat(result.text()).isEqualTo("第 1/11 页 体检报告");
+        assertThat(result.fields()).isEqualTo(object().put("title","健康体检报告").put("type","检查")
+                .put("date","2023-07-17").put("org","示例医院"));
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        assertThat(service.request("responses",object(),deadline,true)).isNull();
+        assertThatThrownBy(() -> service.request("responses",object(),deadline,true))
+                .isInstanceOf(Failure.class).hasMessageContaining("50 页");
+        assertThatThrownBy(() -> service.request("responses",object(),deadline,true))
+                .isInstanceOf(Failure.class).satisfies(e -> assertThat(((Failure) e).status).isEqualTo(422));
     }
 }
