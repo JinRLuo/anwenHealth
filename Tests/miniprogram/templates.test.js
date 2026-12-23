@@ -210,6 +210,8 @@ test('微信编译器处理所有 WXML 和 WXSS，执行各页模板并检查跨
       assert.doesNotMatch(matched, /关联到匹配的就诊|手动选择|将新建门诊/)
       const create = JSON.stringify(render({ ...review, visitMode: 'auto', willCreate: true }, {}))
       assert.match(create, /将新建门诊.*确认归档时会按资料日期新建门诊并关联/)
+      const createCheckup = JSON.stringify(render({ ...review, visitMode: 'auto', willCreate: true, createKind: '体检' }, {}))
+      assert.match(createCheckup, /将新建体检.*确认归档时会按资料日期新建体检并关联/)
       assert.doesNotMatch(create, /已自动匹配|补全医院/)
       assert.doesNotMatch(collapsed, /仅供对照的样本文字/)
       assert.match(JSON.stringify(render({ ...review, showText: true }, {})), /仅供对照的样本文字/)

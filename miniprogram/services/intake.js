@@ -99,6 +99,7 @@ function reviewContext(form, visits, visitMode = '') {
     visitIndex: auto ? 1 : selected ? visits.indexOf(selected) + 2 : 0,
     visitText: selected || create ? visitLabel(selected || create) : '暂不关联',
     willCreate: !!create,
+    createKind: create ? create.kind : '',
     mismatch: !!mismatch,
     candidate: candidate ? visitLabel(candidate) : '',
     candidateId: candidate ? candidate.id : '',

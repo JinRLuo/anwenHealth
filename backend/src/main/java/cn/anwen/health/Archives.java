@@ -116,7 +116,9 @@ class Archives {
             if (visitId == null) {
                 visitId = "";
                 if (confirmed) {
-                    var created = visit(object().put("kind","门诊").put("org",org).put("dept",dept).put("start",date), state);
+                    String kind = inferredVisitKind(title, org, dept, str(doc, "examName"));
+                    String visitDept = kind.equals("体检") && UNKNOWN.equals(dept) ? "" : dept;
+                    var created = visit(object().put("kind", kind).put("org", org).put("dept", visitDept).put("start", date), state);
                     rows.saveVisit(state, created);
                     visitId = str(created, "id");
                 }

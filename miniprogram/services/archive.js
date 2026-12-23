@@ -37,13 +37,29 @@ function nameKey(value = '') {
   return key === unspecified ? '' : key
 }
 
+// 根据标题、机构、科室与检查名称区分体检与门诊，供自动新建就诊共用。
+function inferVisitKind({ title = '', org = '', dept = '', examName = '' } = {}) {
+  const clean = value => {
+    const s = typeof value === 'string' ? value.trim() : ''
+    return s === unspecified ? '' : s
+  }
+  const t = clean(title), o = clean(org), d = clean(dept), e = clean(examName)
+  if (t.includes('体检') || e.includes('体检') || /体检|健康管理中心/.test(o) ||
+      /体检|健康管理中心|^健康管理[部科]?$/.test(d)) {
+    return '体检'
+  }
+  return '门诊'
+}
+
 // 核对页预览和实际归档共用这套规则。检查项目不参与科室匹配。
-function planVisit({ org = '', date, dept = '' }, visits) {
+function planVisit({ title = '', org = '', date, dept = '', examName = '' }, visits) {
   const hospital = nameKey(org)
   if (!hospital || !isDate(date) || date > today()) return {}
   const matches = visits.filter(v => nameKey(v.org) === hospital && withinVisit(v, date))
   if (!matches.length) {
-    return { create: { kind: '门诊', start: date, org: org.trim(), dept: dept.trim() } }
+    const kind = inferVisitKind({ title, org, dept, examName })
+    const visitDept = kind === '体检' && dept.trim() === unspecified ? '' : dept.trim()
+    return { create: { kind, start: date, org: org.trim(), dept: visitDept } }
   }
   if (matches.length === 1) return { match: matches[0] }
   const department = nameKey(dept)
@@ -175,7 +191,7 @@ function createArchive(files) {
     let state = files.load()
     let visitId = ''
     if (visitMode === 'auto') {
-      const { match, create } = planVisit({ org, date, dept }, state.visits)
+      const { match, create } = planVisit({ title, org, date, dept, examName }, state.visits)
       if (match) visitId = match.id
       if (create && status === 'ok') {
         const visit = buildVisit(create, state)
@@ -260,4 +276,4 @@ function createArchive(files) {
   }
 }
 
-module.exports = { createArchive, docTypes, visitKinds, unspecified, copy, nameKey, planVisit, isReport, fieldNames, recognizedFields }
+module.exports = { createArchive, docTypes, visitKinds, unspecified, copy, nameKey, inferVisitKind, planVisit, isReport, fieldNames, recognizedFields }

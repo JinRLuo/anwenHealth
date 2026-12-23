@@ -114,7 +114,7 @@ Page({
     let mode = this.data.visitMode
     if ('visitId' in changes) mode = source === 'auto' ? 'auto' : 'manual'
     if (source === 'ocr' && !mode) mode = 'auto'
-    if (mode !== this.data.visitMode || ['org', 'dept', 'date', 'visitId'].some(key => key in changes)) {
+    if (mode !== this.data.visitMode || ['title', 'org', 'dept', 'date', 'examName', 'visitId'].some(key => key in changes)) {
       const { visitId, ...context } = intake.reviewContext(form, this.visits, mode)
       Object.assign(patch, context, { 'form.visitId': visitId })
     }

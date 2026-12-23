@@ -832,3 +832,27 @@ test('离开页面只暂停后台任务轮询，只有点取消才通知服务�
   assert.equal(store.cancelOcr.mock.callCount(), 1)
   assert.deepEqual(store.cancelOcr.mock.calls[0].arguments, [draft.id, taskId])
 })
+
+test('体检报告自动新建体检就诊，普通门诊报告仍新建门诊', async () => {
+  const { planVisit } = require('../../miniprogram/services/archive')
+  const checkup = planVisit({
+    title: '健康体检报告', org: '中山大学附属第五医院', dept: '原件未注明', date: '2023-07-17'
+  }, [])
+  assert.deepEqual(checkup.create, { kind: '体检', start: '2023-07-17', org: '中山大学附属第五医院', dept: '' })
+
+  const byDept = planVisit({
+    title: '血常规检验报告', org: '示例医院', dept: '体检科', date: '2023-07-17'
+  }, [])
+  assert.equal(byDept.create.kind, '体检')
+  assert.equal(byDept.create.dept, '体检科')
+
+  const byCenter = planVisit({
+    title: '彩超检查报告', org: '示例医院健康管理中心', dept: '超声科', date: '2023-07-17'
+  }, [])
+  assert.equal(byCenter.create.kind, '体检')
+
+  const clinic = planVisit({
+    title: '门诊病历', org: '示例医院', dept: '健康管理门诊', date: '2023-07-17'
+  }, [])
+  assert.equal(clinic.create.kind, '门诊')
+})

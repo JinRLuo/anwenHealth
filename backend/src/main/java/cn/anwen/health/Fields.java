@@ -74,6 +74,18 @@ final class Fields {
         return visit;
     }
 
+    static String inferredVisitKind(String title, String org, String dept, String examName) {
+        String t = UNKNOWN.equals(title) ? "" : title;
+        String o = UNKNOWN.equals(org) ? "" : org;
+        String d = UNKNOWN.equals(dept) ? "" : dept;
+        String e = UNKNOWN.equals(examName) ? "" : examName;
+        if (t.contains("体检") || e.contains("体检") || o.contains("体检") || o.contains("健康管理中心") ||
+                d.contains("体检") || d.contains("健康管理中心") || d.matches("健康管理[部科]?")) {
+            return "体检";
+        }
+        return "门诊";
+    }
+
     // null means no match, empty means ambiguous or incomplete; only the first may create a visit.
     static String match(ObjectNode doc, Collection<ObjectNode> visits) {
         String org = normalized(str(doc,"org")), dept = normalized(str(doc,"dept")), date = str(doc,"date");

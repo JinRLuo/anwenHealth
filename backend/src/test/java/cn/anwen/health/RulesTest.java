@@ -138,4 +138,13 @@ class RulesTest {
         assertThatThrownBy(() -> service.request("responses",object(),deadline,true))
                 .isInstanceOf(Failure.class).satisfies(e -> assertThat(((Failure) e).status).isEqualTo(422));
     }
+
+    @Test void checkupReportsInferCheckupVisitKind() {
+        assertThat(inferredVisitKind("健康体检报告","中山大学附属第五医院",UNKNOWN,"")).isEqualTo("体检");
+        assertThat(inferredVisitKind("血常规检验报告","示例医院","体检科","血常规")).isEqualTo("体检");
+        assertThat(inferredVisitKind("超声报告","示例医院健康管理中心","超声科","腹部彩超")).isEqualTo("体检");
+        assertThat(inferredVisitKind("检验报告","示例医院","健康管理科","")).isEqualTo("体检");
+        assertThat(inferredVisitKind("门诊病历","示例医院","健康管理门诊","")).isEqualTo("门诊");
+        assertThat(inferredVisitKind("血常规检验报告","示例医院","内科","血常规")).isEqualTo("门诊");
+    }
 }

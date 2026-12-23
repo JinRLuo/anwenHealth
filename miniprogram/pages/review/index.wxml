@@ -105,7 +105,7 @@
 
     <view class="card">
       <view class="between">
-        <view class="line-title">关联就诊<text wx:if="{{visitMode === 'auto'}}" class="tag">{{willCreate ? '将新建门诊' : (form.visitId ? '已自动匹配' : '自动匹配')}}</text></view>
+        <view class="line-title">关联就诊<text wx:if="{{visitMode === 'auto'}}" class="tag">{{willCreate ? ('将新建' + (createKind || '门诊')) : (form.visitId ? '已自动匹配' : '自动匹配')}}</text></view>
         <button class="link small-btn" bindtap="newVisit">＋ 手动新建</button>
       </view>
       <picker mode="selector" range="{{visitOptions}}" value="{{visitIndex}}" bindchange="selectVisit">
@@ -115,7 +115,7 @@
         </view>
       </picker>
       <view wx:if="{{mismatch}}" class="notice">资料日期或医院与这次就诊不同。若是出院后补发的报告，可核对后继续关联。</view>
-      <view wx:elif="{{willCreate}}" class="muted explain">未找到匹配的就诊，{{editing ? '保存修改' : '确认归档'}}时会按资料日期新建门诊并关联。</view>
+      <view wx:elif="{{willCreate}}" class="muted explain">未找到匹配的就诊，{{editing ? '保存修改' : '确认归档'}}时会按资料日期新建{{createKind || '门诊'}}并关联。</view>
       <button wx:elif="{{candidate}}" class="link suggestion" bindtap="useCandidate">关联到匹配的就诊<view>{{candidate}}</view></button>
       <view wx:elif="{{multiple}}" class="muted explain">同一天有多次就诊，暂未关联。可核对科室或选择就诊。</view>
       <view wx:elif="{{visitMode === 'auto' && !form.visitId}}" class="muted explain">补全医院和资料日期后会自动匹配就诊。</view>
